@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -37,6 +38,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.Monster;
+import net.minecraft.entity.mob.VexEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
@@ -83,6 +85,12 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.LoreComponent;
+import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.screen.GenericContainerScreenHandler;
+import net.minecraft.screen.ScreenHandlerType;
+import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.entity.ExperienceOrbEntity;
 import net.minecraft.entity.boss.BossBar;
 import net.minecraft.entity.boss.ServerBossBar;
@@ -494,9 +502,14 @@ public class Daypowers implements ModInitializer {
         UseItemCallback.EVENT.register((player, world, hand) -> tryTrigger(player, world, hand));
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> tryTrigger(player, world, hand));
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> tryTrigger(player, world, hand));
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> axoPet(player, world, hand, entity));
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldP, newP, alive) -> {
+            if (!alive) sendTip(newP);
+        });
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
             if (!(victim.getEntityWorld() instanceof ServerWorld sw)) return true;
+            if (BOSSES.containsKey(victim.getUuid()) && ("inWall".equals(source.getName()) || "drown".equals(source.getName()))) return false;
             if (victim.getCommandTags().contains(FINAL_TAG) && !finalDamageAllowed(sw, victim, source, amount)) return false;
             if (!POWER_DMG && victim instanceof ServerPlayerEntity && source.getAttacker() instanceof LivingEntity bossAtk
                     && BOSSES.containsKey(bossAtk.getUuid())) {
@@ -573,6 +586,7 @@ public class Daypowers implements ModInitializer {
 
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
             if (!(entity instanceof MobEntity m)) return;
+            if (m instanceof VexEntity vx) adoptVex(vx);
             Set<String> tags = entity.getCommandTags();
             if (tags.contains(ALLY_TAG) && !ALLY_TO_OWNER.containsKey(entity.getUuid())) {
                 entity.discard();
@@ -596,6 +610,7 @@ public class Daypowers implements ModInitializer {
             if (TICK % 2 == 0) guard("infinity", () -> tickInfinity(server));
             if (TICK % 5 == 0) guard("allies", () -> tickAllies(server));
             if (TICK % 5 == 0) guard("hud", () -> tickHud(server));
+            if (TICK % 5 == 0) guard("qol", () -> tickQol(server));
             if (TICK % 5 == 0) guard("pending", () -> processPending(server));
             if (TICK % 10 == 0) guard("history", () -> tickHistory(server));
             if (TICK % 10 == 0) guard("bosses", () -> tickBosses(server));
@@ -607,7 +622,10 @@ public class Daypowers implements ModInitializer {
             if (TICK % 40 == 0) guard("unlocks", () -> tickUnlocks(server));
         });
 
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> DAY_OVERRIDE = 0);
+
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            DAY_OVERRIDE = 0;
             for (Active a : new ArrayList<>(ACTIVES)) {
                 try {
                     a.end.run();
@@ -649,6 +667,8 @@ public class Daypowers implements ModInitializer {
 
         LiteralArgumentBuilder<ServerCommandSource> root = CommandManager.literal("power");
 
+        root.executes(ctx -> menuCommand(ctx.getSource()));
+        root.then(CommandManager.literal("menu").executes(ctx -> menuCommand(ctx.getSource())));
         root.then(CommandManager.literal("info").executes(ctx -> info(ctx.getSource())));
         root.then(CommandManager.literal("guide").executes(ctx -> guide(ctx.getSource())));
         root.then(CommandManager.literal("skills").executes(ctx -> skillsMenu(ctx.getSource())));
@@ -688,6 +708,16 @@ public class Daypowers implements ModInitializer {
         root.then(CommandManager.literal("day").requires(isOp).then(dayNumber).then(dayAuto));
 
         root.then(CommandManager.literal("testkit").requires(isOp).executes(ctx -> testKit(ctx.getSource())));
+        root.then(CommandManager.literal("recolor").requires(isOp).executes(ctx -> {
+            int n = 0;
+            for (UUID fid : new ArrayList<>(FINALS.keySet())) {
+                Entity fe = findEntity(ctx.getSource().getServer(), fid);
+                if (fe != null && blueify(ctx.getSource().getServer(), fe)) n++;
+            }
+            final int done = n;
+            ctx.getSource().sendFeedback(() -> Text.literal("Recolored the final boss (" + done + " command(s) succeeded). If it is still not blue, paste the 'Command failed' log line."), false);
+            return 1;
+        }));
 
         var bossDay = CommandManager.argument("bossday", IntegerArgumentType.integer(1, 100))
                 .executes(ctx -> bossSpawn(ctx.getSource(), StringArgumentType.getString(ctx, "bosspower"),
@@ -710,6 +740,12 @@ public class Daypowers implements ModInitializer {
         root.then(CommandManager.literal("select").then(CommandManager.argument("ability", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> CommandSource.suggestMatching(abilityNames(ctx.getSource()), builder))
                 .executes(ctx -> selectCommand(ctx.getSource(), StringArgumentType.getString(ctx, "ability")))));
+        root.then(CommandManager.literal("cooldowns").executes(ctx -> cooldownsCommand(ctx.getSource())));
+        root.then(CommandManager.literal("item").executes(ctx -> itemCommand(ctx.getSource())));
+        root.then(CommandManager.literal("tip").executes(ctx -> {
+            sendTip(ctx.getSource().getPlayerOrThrow());
+            return 1;
+        }));
         root.then(CommandManager.literal("respec").requires(isOp).executes(ctx -> respec(ctx.getSource())));
         root.then(CommandManager.literal("final").requires(isOp).executes(ctx -> finalSpawnCmd(ctx.getSource())));
         root.then(CommandManager.literal("castle")
@@ -740,6 +776,8 @@ public class Daypowers implements ModInitializer {
         String nextText = nextUnlock(pw, s);
         src.sendFeedback(() -> Text.literal("Power: ").formatted(Formatting.YELLOW)
                 .append(Text.literal(pw.display).formatted(Formatting.GOLD, Formatting.BOLD)), false);
+        String flavor = FLAVOR.get(pw);
+        if (flavor != null) src.sendFeedback(() -> Text.literal(flavor).formatted(Formatting.ITALIC, Formatting.DARK_GRAY), false);
         src.sendFeedback(() -> Text.literal("Trigger item: ").formatted(Formatting.YELLOW)
                 .append(pw.item.getName().copy().formatted(Formatting.AQUA)), false);
         src.sendFeedback(() -> Text.literal("Selected ability: ").formatted(Formatting.YELLOW)
@@ -1039,7 +1077,7 @@ public class Daypowers implements ModInitializer {
 
     private static String nextUnlock(Power pw, Scale s) {
         for (Ability a : KITS.get(pw)) {
-            if (s.day < a.day()) return a.name() + " on day " + a.day();
+            if (s.day < a.day()) return "something new awakens on day " + a.day();
         }
         return "everything unlocked";
     }
@@ -1671,7 +1709,8 @@ public class Daypowers implements ModInitializer {
         }
         if (!stack.isOf(pw.item)) return ActionResult.PASS;
         if (sp.isSneaking()) {
-            cycleSmart(sp, pw);
+            if (hand == Hand.OFF_HAND) cycleReady(sp, pw);
+            else cycleSmart(sp, pw);
         } else {
             activate(sp, pw);
         }
@@ -1697,7 +1736,8 @@ public class Daypowers implements ModInitializer {
     private static void announceSelection(ServerPlayerEntity p, List<Ability> list, int idx) {
         p.sendMessage(Text.literal("Ability: ").formatted(Formatting.YELLOW)
                 .append(Text.literal(list.get(idx).name()).formatted(Formatting.GOLD, Formatting.BOLD))
-                .append(Text.literal("  (" + (idx + 1) + "/" + list.size() + ")").formatted(Formatting.GRAY)), true);
+                .append(Text.literal("  (" + (idx + 1) + "/" + list.size() + ")").formatted(Formatting.GRAY))
+                .append(readyTag(p, list.get(idx))), true);
     }
 
     private static void cycle(ServerPlayerEntity pl, Power power) {
@@ -1733,6 +1773,7 @@ public class Daypowers implements ModInitializer {
         }
         boolean ok = a.cast().run(pl, w, s);
         if (ok) {
+            maybeQuip(pl, power);
             ready[slot] = TICK + cdTicks(pl, a, s.p);
             if (skill(pl, "haste") >= 3 && ThreadLocalRandom.current().nextDouble() < 0.12) {
                 ready[slot] = TICK + 20;
@@ -1839,7 +1880,16 @@ public class Daypowers implements ModInitializer {
             int slot = KITS.get(pw).indexOf(a);
             long cd = readyArr(sp.getUuid())[slot] - TICK;
 
-            MutableText t = Text.literal(a.name()).formatted(Formatting.GOLD, Formatting.BOLD);
+            MutableText t = Text.literal("");
+            if (list.size() > 1) {
+                Ability pv = list.get((sel - 1 + list.size()) % list.size());
+                Ability nx = list.get((sel + 1) % list.size());
+                t.append(Text.literal(pv.name() + " < ").formatted(isReady(sp, pw, pv) ? Formatting.DARK_GREEN : Formatting.DARK_RED));
+                t.append(Text.literal(a.name()).formatted(Formatting.GOLD, Formatting.BOLD));
+                t.append(Text.literal(" > " + nx.name()).formatted(isReady(sp, pw, nx) ? Formatting.DARK_GREEN : Formatting.DARK_RED));
+            } else {
+                t.append(Text.literal(a.name()).formatted(Formatting.GOLD, Formatting.BOLD));
+            }
             t.append(Text.literal(" [" + (sel + 1) + "/" + list.size() + "]").formatted(Formatting.GRAY));
             t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
             if (cd > 0) {
@@ -2116,6 +2166,7 @@ public class Daypowers implements ModInitializer {
     private static void launchFireball(LivingEntity o, ServerWorld w, Vec3d dir, double radius) {
         // Vanilla explosion power 0: no block damage and no fires. detonate() does the real (entity-only) blast.
         FireballEntity fb = new FireballEntity(w, o, dir, 0);
+        fb.setVelocity(dir.normalize().multiply(1.6)); // vanilla fireballs start very slowly
         fb.setPosition(o.getEyePos().add(dir.multiply(1.5)));
         w.spawnEntity(fb);
         FIREBALLS.add(new Fb(fb, o.getUuid(), radius));
@@ -2632,7 +2683,7 @@ public class Daypowers implements ModInitializer {
                 Vec3d dir = new Vec3d(away.x, 0, away.z);
                 dir = dir.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : dir.normalize();
                 Vec3d dest = tp0.add(dir.multiply(1.8));
-                if (hasRoom(mw, m, dest)) {
+                if (hasRoom(mw, m, dest) && !inInfinity(mw, dest, ownerId)) {
                     particles(mw, ParticleTypes.PORTAL, pos(m).add(0, 1, 0), 20, 0.4, 0.2);
                     m.getNavigation().stop();
                     m.refreshPositionAfterTeleport(dest.x, dest.y, dest.z);
@@ -4811,7 +4862,7 @@ public class Daypowers implements ModInitializer {
         EntityAttributeInstance ar = m.getAttributeInstance(EntityAttributes.ARMOR);
         if (ar != null) ar.setBaseValue(lerp(3, 15, bp));
         m.setHealth(m.getMaxHealth());
-        m.setCustomName(Text.literal(pw.display + " Boss  [day " + day + "]").formatted(POWER_COLOR.get(pw), Formatting.BOLD));
+        m.setCustomName(Text.literal(pw.display + " Boss" + bossSuffix() + "  [day " + day + "]").formatted(POWER_COLOR.get(pw), Formatting.BOLD));
         m.setCustomNameVisible(true);
         fx(m, StatusEffects.GLOWING, 1, StatusEffectInstance.INFINITE);
         applyGlow(w, m, pw);
@@ -4944,6 +4995,7 @@ public class Daypowers implements ModInitializer {
             if (!e.isAlive()) {
                 BOSSES.remove(id);
                 WINDUPS.remove(id);
+                clearBossBar(id);
                 continue;
             }
             if (!(e instanceof MobEntity boss)) continue;
@@ -4953,6 +5005,8 @@ public class Daypowers implements ModInitializer {
             Scale s = scaleDay(bi.day());
 
             if (TICK % 20 == 0) applyPassive(boss, w, bi.pw(), s.p);
+            if (TICK % 20 == 0 && boss.isInsideWall()) unstick(boss, w);
+            bossBar(boss, w, bi);
 
             LivingEntity target = nearestFoe(boss, w, pos(boss), 40, Set.of());
             if (target == null) {
@@ -5012,12 +5066,14 @@ public class Daypowers implements ModInitializer {
             return;
         }
         WINDUPS.remove(boss.getUuid());
+        clearBossBar(boss.getUuid());
         BossInfo bi = BOSSES.remove(boss.getUuid());
         BOSS_GAP.remove(boss.getUuid());
         if (bi == null) return;
         cancelActives(boss.getUuid(), null);
         dismissAll(w.getServer(), boss.getUuid());
         READY.remove(boss.getUuid());
+        bossLastWords(w, boss);
 
         ServerPlayerEntity killer = null;
         if (source.getAttacker() instanceof ServerPlayerEntity sp) {
@@ -5039,6 +5095,7 @@ public class Daypowers implements ModInitializer {
             w.spawnEntity(new ItemEntity(w, boss.getX(), boss.getY() + 0.5, boss.getZ(),
                     new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1)));
         }
+        dropTrophy(w, boss, bi);
         if (killer != null) {
             Integer cur = killer.getAttached(BPOINTS_ATTACHMENT);
             killer.setAttached(BPOINTS_ATTACHMENT, (cur == null ? 0 : cur) + 1);
@@ -5538,6 +5595,7 @@ public class Daypowers implements ModInitializer {
         float lastHp;
         String last = "";
         Vec3d home;
+        boolean varSet;
     }
 
     private static final Map<UUID, FinalState> FINALS = new HashMap<>();
@@ -5547,12 +5605,20 @@ public class Daypowers implements ModInitializer {
         return new UUID(id.getMostSignificantBits(), id.getLeastSignificantBits() + pw.ordinal() + 1);
     }
 
-    private static void runCmd(MinecraftServer server, String cmd) {
+    private static boolean runCmd(MinecraftServer server, String cmd) {
         try {
-            server.getCommandManager().getDispatcher().execute(cmd, server.getCommandSource().withSilent());
+            return server.getCommandManager().getDispatcher().execute(cmd, server.getCommandSource().withSilent()) > 0;
         } catch (Exception ex) {
-            LOGGER.warn("Command failed: {}", cmd);
+            LOGGER.warn("Command failed: {} ({})", cmd, ex.getMessage());
+            return false;
         }
+    }
+
+    /** Different Minecraft versions store the axolotl colour as a name or as a number, so try both. */
+    private static boolean blueify(MinecraftServer server, Entity e) {
+        boolean a = runCmd(server, "data merge entity " + e.getUuidAsString() + " {Variant:\"blue\"}");
+        boolean b = runCmd(server, "data merge entity " + e.getUuidAsString() + " {Variant:4}");
+        return a || b;
     }
 
     private static void music(MinecraftServer server, List<ServerPlayerEntity> ps, String stop, String play) {
@@ -5586,7 +5652,7 @@ public class Daypowers implements ModInitializer {
         m.setCustomNameVisible(true);
         fx(m, StatusEffects.GLOWING, 1, StatusEffectInstance.INFINITE);
         w.spawnEntity(m);
-        runCmd(w.getServer(), "data merge entity " + m.getUuidAsString() + " {Variant:\"blue\"}");
+        blueify(w.getServer(), m);
         registerFinal(m, w, at, day);
         return m;
     }
@@ -5682,6 +5748,10 @@ public class Daypowers implements ModInitializer {
                 if (h2 < 80 * 80) near.add(sp);
                 if (h2 < 25 * 25 && Math.abs(sp.getY() - st.home.y) < 30) inside = true;
             }
+            if (!st.varSet) {
+                st.varSet = true;
+                blueify(server, ax);
+            }
             ServerBossBar bar = FINAL_BARS.computeIfAbsent(id, k -> new ServerBossBar(Text.literal("Ancient Blue Axolotl"), BossBar.Color.BLUE, BossBar.Style.NOTCHED_12));
             bar.setPercent(Math.max(0f, Math.min(1f, ax.getHealth() / ax.getMaxHealth())));
             for (ServerPlayerEntity sp : new ArrayList<>(bar.getPlayers())) if (!near.contains(sp)) bar.removePlayer(sp);
@@ -5722,6 +5792,7 @@ public class Daypowers implements ModInitializer {
                 music(server, near, stop, PHASES[idx].theme());
                 for (ServerPlayerEntity sp : near) {
                     sp.sendMessage(Text.literal("Phase " + (idx + 1) + "/12: " + PHASES[idx].title()).formatted(Formatting.AQUA, Formatting.BOLD), false);
+                    sp.sendMessage(Text.literal("<Ancient Blue Axolotl> " + TAUNTS[idx]).formatted(Formatting.DARK_AQUA, Formatting.ITALIC), false);
                 }
                 sound(w, pos(ax), SoundEvents.ENTITY_AXOLOTL_SPLASH, 4.0f, 0.5f);
                 particles(w, ParticleTypes.BUBBLE_POP, pos(ax).add(0, 3, 0), 80, 3.0, 0.2);
@@ -5942,10 +6013,57 @@ public class Daypowers implements ModInitializer {
     }
 
     // ---------------------------------------------------------- easier ability switching
+    /** True if a spot is inside some other player's Infinity bubble (summons may not teleport into it). */
+    private static boolean inInfinity(ServerWorld w, Vec3d dest, UUID exceptOwner) {
+        for (UUID id : INF_ON) {
+            if (id.equals(exceptOwner)) continue;
+            PlayerEntity pl = w.getPlayerByUuid(id);
+            if (pl == null) continue;
+            double r = lerp(3.5, 6.0, pOf(pl, w)) + 1.5;
+            if (pos(pl).add(0, 1, 0).squaredDistanceTo(dest.add(0, 1, 0)) <= r * r) return true;
+        }
+        return false;
+    }
+
+    /** Evoker vexes summoned by a player's ally become that player's allies too. */
+    private static void adoptVex(VexEntity vx) {
+        MobEntity own = vx.getOwner();
+        if (own == null) return;
+        UUID ownerPlayer = ALLY_TO_OWNER.get(own.getUuid());
+        if (ownerPlayer == null) return;
+        vx.addCommandTag(ALLY_TAG);
+        ALLY_TO_OWNER.put(vx.getUuid(), ownerPlayer);
+        ALLY_ROLE.put(vx.getUuid(), "vex");
+        vx.setTarget(null);
+    }
+
+    /** Move a boss that has ended up inside blocks to the nearest free spot. */
+    private static void unstick(MobEntity m, ServerWorld w) {
+        Vec3d base = pos(m);
+        for (int r = 0; r <= 8; r += 2) {
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI * 2 * i / 8.0;
+                for (int dy = 0; dy <= 6; dy += 2) {
+                    Vec3d c = base.add(Math.cos(a) * r, dy, Math.sin(a) * r);
+                    if (hasRoom(w, m, c)) {
+                        m.getNavigation().stop();
+                        m.requestTeleport(c.x, c.y, c.z);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
     private static final Map<UUID, Integer> LAST_SEL = new HashMap<>();
 
     /** Sneak + use: next ability; look down: previous; look up: swap back to the last one you used. */
+    private static final Set<UUID> MENU_HINTED = new HashSet<>();
+
     private static void cycleSmart(ServerPlayerEntity pl, Power power) {
+        if (MENU_HINTED.add(pl.getUuid())) {
+            pl.sendMessage(click(Text.literal("Tip: you can also pick abilities from a menu. [Open menu]").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), "/power menu"), false);
+        }
         Scale s = scale(((ServerWorld) pl.getEntityWorld()).getServer());
         List<Ability> list = unlocked(power, s);
         int cur = Math.min(SELECTED.getOrDefault(pl.getUuid(), 0), list.size() - 1);
@@ -5977,6 +6095,10 @@ public class Daypowers implements ModInitializer {
         Power pw = getPower(p);
         if (pw == null) return 0;
         List<Ability> list = unlocked(pw, scale(src.getServer()));
+        if (q.trim().equalsIgnoreCase("ready")) {
+            cycleReady(p, pw);
+            return 1;
+        }
         int idx = -1;
         try {
             idx = Integer.parseInt(q.trim()) - 1;
@@ -5995,7 +6117,203 @@ public class Daypowers implements ModInitializer {
         return 1;
     }
 
+    // ---------------------------------------------------------- quality of life and easter eggs
+    private static final Map<UUID, Long> READY_MASK = new HashMap<>();
+    private static final Map<UUID, Integer> POINTS_SEEN = new HashMap<>();
+    private static final Map<UUID, Long> PET_AT = new HashMap<>();
+    private static final Map<UUID, ServerBossBar> BOSS_BARS = new HashMap<>();
+    private static final Map<Power, String[]> QUIPS = new EnumMap<>(Power.class);
+    private static final Map<Power, String> FLAVOR = new EnumMap<>(Power.class);
+
+    static {
+        QUIPS.put(Power.FIREBALL, new String[]{"Hot take.", "Fire in the hole!"});
+        QUIPS.put(Power.JOHNNY, new String[]{"Reinforcements!", "Never fight alone."});
+        QUIPS.put(Power.TIMESTOP, new String[]{"Time out!", "Hold that thought."});
+        QUIPS.put(Power.DOMAIN, new String[]{"Welcome to my place.", "Mind the walls."});
+        QUIPS.put(Power.REWIND, new String[]{"Let's try that again.", "Undo!"});
+        QUIPS.put(Power.BLINK, new String[]{"Now you see me.", "Brb."});
+        QUIPS.put(Power.GRAVITY, new String[]{"What goes up...", "Heavy topic."});
+        QUIPS.put(Power.LEECH, new String[]{"Don't mind if I do.", "Thanks for the donation."});
+        QUIPS.put(Power.MARK, new String[]{"Target acquired.", "You're on my list."});
+        QUIPS.put(Power.SURGE, new String[]{"Feeling electric!", "Shocking, really."});
+        FLAVOR.put(Power.FIREBALL, "Subtlety is for people who can't set things on fire.");
+        FLAVOR.put(Power.JOHNNY, "Why fight alone when you can be rude in a group?");
+        FLAVOR.put(Power.TIMESTOP, "Patience is a virtue. Stopping everyone else's is better.");
+        FLAVOR.put(Power.DOMAIN, "Your house, my rules.");
+        FLAVOR.put(Power.REWIND, "Mistakes are just first drafts.");
+        FLAVOR.put(Power.BLINK, "Walking is for people with time.");
+        FLAVOR.put(Power.GRAVITY, "The floor is a suggestion.");
+        FLAVOR.put(Power.LEECH, "Everything you own is also mine, eventually.");
+        FLAVOR.put(Power.MARK, "Once seen, never missed.");
+        FLAVOR.put(Power.SURGE, "Nobody ever asked for a calm storm.");
+    }
+
+    private static final String[] TIPS = {
+            "/power (or /power menu) opens a clickable ability menu. Click an ability to select it. Out of combat, that is the easiest way to switch.",
+            "Your action bar shows the previous and next ability next to the selected one: green means ready, red means cooling down.",
+            "Rumour says the castle's courtyard hides small rooms behind walls that look a little... cracked.",
+            "Sneak + use cycles abilities. Look down to go back, look up to swap to your last one, or hold the item in your off-hand for the next READY ability.",
+            "/power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
+            "Boss abilities show a warning and a particle ring about 1.5 seconds before they land. Move!",
+            "A totem pop gives you 3 seconds of safety from boss powers: use them to heal and re-totem.",
+            "Armor and the Ward skill both reduce power damage. Netherite blunts boss magic a lot.",
+            "Skill levels cost 1, 2, 3... points. Milestones at levels 3 and 5 reward going deep in one node.",
+            "/power build lists ready-made skill presets for your power.",
+            "Natural bosses scale to half the world day, structure bosses to the full day.",
+            "A Nether Star lets you change power and refunds every skill point.",
+            "Castles float in the outer End, and a tall beam of light marks each one once it appears.",
+            "Time Stop also stops powers: frozen enemies can't cast anything.",
+            "Infinity blocks projectiles and pushes enemies away. Summons can't teleport into it.",
+            "Surge stacks fade if you stop killing. Recast it while it is running to stack it.",
+            "/power cooldowns shows every cooldown at once, and /power item replaces a lost trigger item.",
+            "Giant axolotls are suckers for tropical fish. Just saying."};
+
+    private static void sendTip(ServerPlayerEntity p) {
+        p.sendMessage(Text.literal("Tip: " + TIPS[ThreadLocalRandom.current().nextInt(TIPS.length)]).formatted(Formatting.DARK_AQUA, Formatting.ITALIC), false);
+    }
+
+    private static void maybeQuip(ServerPlayerEntity pl, Power pw) {
+        String[] q = QUIPS.get(pw);
+        if (q != null && ThreadLocalRandom.current().nextInt(100) == 0) {
+            pl.sendMessage(Text.literal("\"" + q[ThreadLocalRandom.current().nextInt(q.length)] + "\"").formatted(Formatting.GRAY, Formatting.ITALIC), false);
+        }
+    }
+
+    private static MutableText readyTag(ServerPlayerEntity p, Ability a) {
+        Power pw = getPower(p);
+        if (pw == null) return Text.literal("");
+        long cd = readyArr(p.getUuid())[KITS.get(pw).indexOf(a)] - TICK;
+        return cd > 0 ? Text.literal("  cooldown " + fmt(cd)).formatted(Formatting.RED) : Text.literal("  READY").formatted(Formatting.GREEN);
+    }
+
+    private static void cycleReady(ServerPlayerEntity pl, Power power) {
+        List<Ability> list = unlocked(power, scale(((ServerWorld) pl.getEntityWorld()).getServer()));
+        int cur = Math.min(SELECTED.getOrDefault(pl.getUuid(), 0), list.size() - 1);
+        long[] rd = readyArr(pl.getUuid());
+        for (int step = 1; step < list.size(); step++) {
+            int idx = (cur + step) % list.size();
+            if (rd[KITS.get(power).indexOf(list.get(idx))] <= TICK) {
+                LAST_SEL.put(pl.getUuid(), cur);
+                SELECTED.put(pl.getUuid(), idx);
+                announceSelection(pl, list, idx);
+                return;
+            }
+        }
+        bar(pl, "No other ability is ready.", Formatting.GRAY);
+    }
+
+    private static int cooldownsCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) return 0;
+        long[] rd = readyArr(p.getUuid());
+        p.sendMessage(Text.literal("=== Cooldowns ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        for (Ability a : unlocked(pw, scale(src.getServer()))) {
+            long cd = rd[KITS.get(pw).indexOf(a)] - TICK;
+            p.sendMessage(click(Text.literal("- " + a.name() + ": ").formatted(Formatting.AQUA), "/power select " + a.name())
+                    .append(cd > 0 ? Text.literal(fmt(cd)).formatted(Formatting.RED) : Text.literal("READY").formatted(Formatting.GREEN)), false);
+        }
+        return 1;
+    }
+
+    private static int itemCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) return 0;
+        for (int i = 0; i < p.getInventory().size(); i++) {
+            if (p.getInventory().getStack(i).isOf(pw.item)) {
+                src.sendError(Text.literal("You already carry your trigger item."));
+                return 0;
+            }
+        }
+        ItemStack st = new ItemStack(pw.item, 1);
+        st.set(DataComponentTypes.CUSTOM_NAME, Text.literal(pw.display + " Focus").formatted(POWER_COLOR.get(pw)));
+        p.giveItemStack(st);
+        src.sendFeedback(() -> Text.literal("Here is a fresh trigger item."), false);
+        return 1;
+    }
+
+    private static void tickQol(MinecraftServer server) {
+        Scale s = scale(server);
+        for (ServerPlayerEntity sp : server.getPlayerManager().getPlayerList()) {
+            Power pw = getPower(sp);
+            if (pw == null || !sp.isAlive()) continue;
+            UUID id = sp.getUuid();
+            long[] rd = readyArr(id);
+            long mask = READY_MASK.getOrDefault(id, -1L);
+            long nm = 0;
+            boolean ping = false;
+            List<Ability> list = unlocked(pw, s);
+            int sel = Math.min(SELECTED.getOrDefault(id, 0), list.size() - 1);
+            for (int i = 0; i < list.size(); i++) {
+                int slot = KITS.get(pw).indexOf(list.get(i));
+                boolean ready = rd[slot] <= TICK;
+                if (ready) nm |= 1L << slot;
+                if (ready && (mask & (1L << slot)) == 0 && list.get(i).cd1() >= 8) {
+                    ping = true;
+                    if (i == sel) bar(sp, list.get(i).name() + " is ready!", Formatting.GREEN);
+                }
+            }
+            READY_MASK.put(id, nm);
+            if (ping) sound((ServerWorld) sp.getEntityWorld(), pos(sp), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.25f, 1.7f);
+            if (TICK % 40 == 0) {
+                int left = skillPointsLeft(sp, s);
+                Integer seen = POINTS_SEEN.get(id);
+                if (left > 0 && (seen == null || left > seen)) {
+                    sp.sendMessage(click(Text.literal("[Spend] ").formatted(Formatting.GREEN, Formatting.BOLD), "/power skills")
+                            .append(Text.literal("You have " + left + " unspent skill point(s).").formatted(Formatting.GRAY)), false);
+                }
+                POINTS_SEEN.put(id, left);
+            }
+        }
+    }
+
+    private static void bossBar(MobEntity boss, ServerWorld w, BossInfo bi) {
+        ServerBossBar bar = BOSS_BARS.computeIfAbsent(boss.getUuid(), k -> new ServerBossBar(
+                Text.literal(bi.pw().display + " Boss  [day " + bi.day() + "]").formatted(POWER_COLOR.get(bi.pw())),
+                BossBar.Color.PURPLE, BossBar.Style.PROGRESS));
+        bar.setPercent(Math.max(0f, Math.min(1f, boss.getHealth() / boss.getMaxHealth())));
+        for (ServerPlayerEntity sp : w.getPlayers()) {
+            boolean near = sp.squaredDistanceTo(boss) < 50 * 50;
+            boolean has = bar.getPlayers().contains(sp);
+            if (near && !has) bar.addPlayer(sp);
+            else if (!near && has) bar.removePlayer(sp);
+        }
+    }
+
+    private static void clearBossBar(UUID id) {
+        ServerBossBar b = BOSS_BARS.remove(id);
+        if (b != null) b.clearPlayers();
+    }
+
+    private static void dropTrophy(ServerWorld w, LivingEntity boss, BossInfo bi) {
+        if (ThreadLocalRandom.current().nextDouble() >= (bi.structure() ? 0.3 : 0.15)) return;
+        ItemStack t = new ItemStack(Items.PAPER, 1);
+        t.set(DataComponentTypes.CUSTOM_NAME, Text.literal(bi.pw().display + " Boss Trophy (day " + bi.day() + ")").formatted(POWER_COLOR.get(bi.pw()), Formatting.BOLD));
+        w.spawnEntity(new ItemEntity(w, boss.getX(), boss.getY() + 0.5, boss.getZ(), t));
+    }
+
+    private static ActionResult axoPet(PlayerEntity player, World world, Hand hand, Entity entity) {
+        if (world.isClient() || !entity.getCommandTags().contains(FINAL_TAG) || !(player instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
+        ItemStack st = sp.getStackInHand(hand);
+        if (!(st.isOf(Items.TROPICAL_FISH_BUCKET) || st.isOf(Items.TROPICAL_FISH))) return ActionResult.PASS;
+        if (TICK - PET_AT.getOrDefault(sp.getUuid(), -1000L) < 200) return ActionResult.SUCCESS;
+        PET_AT.put(sp.getUuid(), TICK);
+        FinalState fs = FINALS.get(entity.getUuid());
+        boolean awake = fs != null && fs.awake;
+        sp.sendMessage(Text.literal(awake ? "The Ancient Axolotl glances at the fish, then at you. \"Not now.\""
+                : "The Ancient Axolotl smiles in its sleep and blows a single bubble.").formatted(Formatting.AQUA, Formatting.ITALIC), false);
+        ServerWorld sw = (ServerWorld) world;
+        sw.spawnParticles(ParticleTypes.HEART, entity.getX(), entity.getY() + entity.getHeight() * 0.6, entity.getZ(), 8, 1.5, 0.8, 1.5, 0.02);
+        sound(sw, pos(entity), SoundEvents.ENTITY_AXOLOTL_IDLE_WATER, 2.0f, 0.6f);
+        return ActionResult.SUCCESS;
+    }
+
     private static void finalStop() {
+        for (ServerBossBar b : BOSS_BARS.values()) b.clearPlayers();
+        BOSS_BARS.clear();
+        READY_MASK.clear();
+        POINTS_SEEN.clear();
         WINDUPS.clear();
         BOSS_WIN.clear();
         FINAL_WIN.clear();
@@ -6485,6 +6803,7 @@ public class Daypowers implements ModInitializer {
             j.stages.add(() -> room(j, kk));
         }
         j.stages.add(() -> axoTeasers(j.w, j.o, isSlain(j.w.getServer())));
+        j.stages.add(() -> secrets(j));
     }
 
     private static void tower(CastleJob j, int cx, int cz, int r, int h) {
@@ -6600,6 +6919,13 @@ public class Daypowers implements ModInitializer {
                 }
             }
         }
+        // a little blue axolotl peeking from a corner
+        int pu = k % 2 == 0 ? -11 : 11;
+        int px = bx + fx * 22 + rx * pu, pz = bz + fz * 22 + rz * pu;
+        j.set(px, 1, pz, Blocks.LIGHT_BLUE_CONCRETE);
+        j.set(px, 2, pz, Blocks.LIGHT_BLUE_CONCRETE);
+        j.set(px, 3, pz, Blocks.PINK_CONCRETE);
+        j.set(px - fx, 2, pz - fz, Blocks.BLACK_CONCRETE);
         // three chests against the mural wall
         Direction face = dirOf(-fx, -fz);
         for (int s = -1; s <= 1; s++) {
@@ -6633,10 +6959,12 @@ public class Daypowers implements ModInitializer {
     private static void finishCastle(CastleJob j) {
         ServerWorld w = j.w;
         for (long[] c : j.chests) {
-            Theme th = THEMES[(int) c[3]];
             if (!(w.getBlockEntity(new BlockPos((int) c[0], (int) c[1], (int) c[2])) instanceof ChestBlockEntity ch)) continue;
             List<ItemStack> items = new ArrayList<>();
-            if (c[4] == 1) {
+            Theme th = c[3] >= 100 ? null : THEMES[(int) c[3]];
+            if (c[3] >= 100) {
+                items.addAll(secretLoot((int) c[3] - 100));
+            } else if (c[4] == 1) {
                 items.addAll(themedLoot(th.pw()));
             } else {
                 items.addAll(List.of(new ItemStack(Items.DIAMOND, 12), new ItemStack(Items.EMERALD, 16), new ItemStack(Items.GOLD_INGOT, 24),
@@ -6689,6 +7017,201 @@ public class Daypowers implements ModInitializer {
             if (best == null || bd > 2400 || bd < 175) continue;
             int idx = Math.floorMod((int) Math.round(Math.atan2(best[1] - sp.getZ(), best[0] - sp.getX()) / (Math.PI / 4)), 8);
             sp.sendMessage(Text.literal("An ancient castle stirs to the " + names[idx] + ", about " + (int) bd + " blocks away. Look for a beam of light.").formatted(Formatting.AQUA), true);
+        }
+    }
+
+
+    // ---------------------------------------------------------- menu for switching abilities
+    private static List<String> wrapText(String s, int width) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String word : s.split(" ")) {
+            if (cur.length() + word.length() + 1 > width && cur.length() > 0) {
+                out.add(cur.toString());
+                cur.setLength(0);
+            }
+            if (cur.length() > 0) cur.append(' ');
+            cur.append(word);
+        }
+        if (cur.length() > 0) out.add(cur.toString());
+        return out;
+    }
+
+    private static boolean isReady(ServerPlayerEntity p, Power pw, Ability a) {
+        return readyArr(p.getUuid())[KITS.get(pw).indexOf(a)] - TICK <= 0;
+    }
+
+    private static Text plain(String s, Formatting f) {
+        return Text.literal(s).formatted(f).styled(st -> st.withItalic(false));
+    }
+
+    private static int menuCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) {
+            src.sendError(Text.literal("You do not have a power yet."));
+            return 0;
+        }
+        List<Ability> list = unlocked(pw, scale(src.getServer()));
+        int cur = Math.min(SELECTED.getOrDefault(p.getUuid(), 0), list.size() - 1);
+        SimpleInventory inv = new SimpleInventory(27);
+        for (int i = 0; i < 27; i++) {
+            ItemStack g = new ItemStack(Items.GRAY_STAINED_GLASS_PANE);
+            g.set(DataComponentTypes.CUSTOM_NAME, Text.literal(" "));
+            inv.setStack(i, g);
+        }
+        ItemStack help = new ItemStack(Items.PAPER);
+        help.set(DataComponentTypes.CUSTOM_NAME, plain("Pick an ability", Formatting.AQUA));
+        help.set(DataComponentTypes.LORE, new LoreComponent(List.of(
+                plain("Click one to select it.", Formatting.GRAY),
+                plain("Gold star = selected, red = cooling down.", Formatting.GRAY),
+                plain("In combat: sneak + right-click for next,", Formatting.DARK_GRAY),
+                plain("look down for previous, look up for last.", Formatting.DARK_GRAY))));
+        inv.setStack(4, help);
+        for (int i = 0; i < list.size() && i < 18; i++) {
+            Ability a = list.get(i);
+            long cd = readyArr(p.getUuid())[KITS.get(pw).indexOf(a)] - TICK;
+            ItemStack it;
+            if (i == cur) it = new ItemStack(Items.NETHER_STAR);
+            else if (cd > 0) it = new ItemStack(Items.RED_STAINED_GLASS_PANE);
+            else it = new ItemStack(pw.item);
+            it.set(DataComponentTypes.CUSTOM_NAME, plain((i + 1) + ". " + a.name(), i == cur ? Formatting.GOLD : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
+            List<Text> lore = new ArrayList<>();
+            lore.add(plain(i == cur ? "SELECTED" : (cd > 0 ? "Cooldown " + fmt(cd) : "READY"), i == cur ? Formatting.YELLOW : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
+            for (String line : wrapText(a.desc(), 34)) lore.add(plain(line, Formatting.GRAY));
+            it.set(DataComponentTypes.LORE, new LoreComponent(lore));
+            inv.setStack(9 + i, it);
+        }
+        final int count = Math.min(list.size(), 18);
+        p.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, pinv, pl) ->
+                new GenericContainerScreenHandler(ScreenHandlerType.GENERIC_9X3, syncId, pinv, inv, 3) {
+                    @Override
+                    public void onSlotClick(int slotIndex, int button, SlotActionType actionType, PlayerEntity player) {
+                        int idx = slotIndex - 9;
+                        if (idx < 0 || idx >= count) return;
+                        if (player instanceof ServerPlayerEntity sp) {
+                            Power pp = getPower(sp);
+                            if (pp == null) return;
+                            List<Ability> l2 = unlocked(pp, scale(((ServerWorld) sp.getEntityWorld()).getServer()));
+                            if (idx >= l2.size()) return;
+                            LAST_SEL.put(sp.getUuid(), Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), l2.size() - 1));
+                            SELECTED.put(sp.getUuid(), idx);
+                            sp.closeHandledScreen();
+                            announceSelection(sp, l2, idx);
+                            sp.sendMessage(Text.literal("Selected " + l2.get(idx).name() + ".").formatted(Formatting.GOLD), false);
+                        }
+                    }
+
+                    @Override
+                    public ItemStack quickMove(PlayerEntity player, int slot) {
+                        return ItemStack.EMPTY;
+                    }
+                }, Text.literal(pw.display + " - choose an ability")));
+        return 1;
+    }
+
+    // ---------------------------------------------------------- more easter eggs
+    private static final String[] TAUNTS = {
+            "Oh, a visitor. Mind the bubbles.",
+            "I was napping. Rude.",
+            "Is that all? I've seen tadpoles hit harder.",
+            "My coral garden took centuries. Don't step on it.",
+            "Fun fact: I'm the cutest thing here. This is not up for debate.",
+            "You smell like zombie. Did you bring snacks?",
+            "Blink all you like. I'm already here.",
+            "Heavy, am I? I prefer 'dense with charm'.",
+            "Drain me? I'm mostly water, friend.",
+            "Careful. I borrowed this one from your neighbours.",
+            "Okay. Okay! You're actually good. Don't tell the others.",
+            "Last bubble. Make it count."};
+
+    private static final String[] SUFFIXES = {" the Unbothered", " the Mildly Annoyed", " Esq.", " the Third", " of Questionable Intent",
+            " the Well-Rested", " (Allegedly)", " the Magnificent", " who Forgot Their Lunch", " the Snackable"};
+
+    private static String bossSuffix() {
+        return ThreadLocalRandom.current().nextInt(33) == 0 ? SUFFIXES[ThreadLocalRandom.current().nextInt(SUFFIXES.length)] : "";
+    }
+
+    private static final String[] LAST_WORDS = {"Tell my minions... nothing, they never listen.", "Worth it.", "I regret nothing. Except that.",
+            "Good fight.", "Was it the cooldowns? It was the cooldowns.", "Archive that clip.", "Not like this... well, a little like this.",
+            "Dibs on the trophy.", "Rematch? ...Maybe not.", "Remember me as taller."};
+
+    private static void bossLastWords(ServerWorld w, LivingEntity boss) {
+        if (ThreadLocalRandom.current().nextInt(4) != 0) return;
+        String line = LAST_WORDS[ThreadLocalRandom.current().nextInt(LAST_WORDS.length)];
+        for (ServerPlayerEntity sp : w.getPlayers()) {
+            if (sp.squaredDistanceTo(boss) < 50 * 50) {
+                sp.sendMessage(Text.literal("<" + boss.getName().getString() + "> " + line).formatted(Formatting.GRAY, Formatting.ITALIC), false);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- secret chambers
+    private static final String[] SECRET_NAMES = {"Fisherman's Stash", "Music Room", "Armory", "Wizard's Study", "Mace Vault",
+            "Dragon's Gift", "Treasure Hoard", "Pet Shop", "Gardener's Closet"};
+
+    private static final String[][] SECRET_NOTES = {
+            {"The fisherman's note", "Caught a blue one once. It looked at me.", "It was not impressed.", "Hint: the big one ignores fire. Don't bother lighting it."},
+            {"Sheet music, slightly damp", "Twelve verses, one for each twelfth of its health.", "Hint: each phase borrows a different power."},
+            {"A dented shield tag", "Armor shrinks boss hits by up to 60%.", "Hint: wear your best, and keep a totem in the offhand."},
+            {"A wizard's scribble", "Percent attacks count its health as 300 only.", "Hint: raw damage is how you win. Stack it."},
+            {"A heavy, dusty ticket", "Nothing falls faster than a bad plan.", "Hint: it can't be everywhere at once. Be somewhere else."},
+            {"A scorched postcard", "Wish you were here. (The dragon is fine.)", "Hint: Time Stop works on it too."},
+            {"A greedy receipt", "Paid in full. By someone else.", "Hint: there is more loot in the great rooms than you think."},
+            {"A tiny adoption form", "Tropical fish make friends. Try it on a big blue friend.", "Hint: be gentle. It likes belly... bubbles."},
+            {"A damp garden journal", "Moss grows best near the secret doors.", "Hint: cracked bricks never lie."}};
+
+    private static ItemStack secretNote(int n) {
+        String[] d = SECRET_NOTES[n];
+        ItemStack paper = new ItemStack(Items.PAPER);
+        paper.set(DataComponentTypes.CUSTOM_NAME, plain(d[0], Formatting.AQUA));
+        List<Text> lore = new ArrayList<>();
+        for (int i = 1; i < d.length; i++) lore.add(plain(d[i], i == d.length - 1 ? Formatting.YELLOW : Formatting.GRAY));
+        paper.set(DataComponentTypes.LORE, new LoreComponent(lore));
+        return paper;
+    }
+
+    private static List<ItemStack> secretLoot(int n) {
+        List<ItemStack> l = new ArrayList<>(switch (n) {
+            case 0 -> List.of(new ItemStack(Items.AXOLOTL_BUCKET, 2), new ItemStack(Items.TROPICAL_FISH, 24), new ItemStack(Items.TROPICAL_FISH_BUCKET, 2), new ItemStack(Items.NAUTILUS_SHELL, 2), new ItemStack(Items.PRISMARINE_CRYSTALS, 16));
+            case 1 -> List.of(new ItemStack(Items.MUSIC_DISC_CAT), new ItemStack(Items.MUSIC_DISC_CREATOR), new ItemStack(Items.MUSIC_DISC_PRECIPICE), new ItemStack(Items.MUSIC_DISC_OTHERSIDE), new ItemStack(Items.JUKEBOX), new ItemStack(Items.NOTE_BLOCK, 8));
+            case 2 -> List.of(new ItemStack(Items.NETHERITE_CHESTPLATE), new ItemStack(Items.NETHERITE_SWORD), new ItemStack(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 2), new ItemStack(Items.SHIELD), new ItemStack(Items.TOTEM_OF_UNDYING));
+            case 3 -> List.of(new ItemStack(Items.EXPERIENCE_BOTTLE, 48), new ItemStack(Items.ENCHANTING_TABLE), new ItemStack(Items.LAPIS_LAZULI, 48), new ItemStack(Items.BOOKSHELF, 8), new ItemStack(Items.BOOK, 16));
+            case 4 -> List.of(new ItemStack(Items.MACE), new ItemStack(Items.WIND_CHARGE, 32), new ItemStack(Items.HEAVY_CORE), new ItemStack(Items.BREEZE_ROD, 8));
+            case 5 -> List.of(new ItemStack(Items.DRAGON_HEAD), new ItemStack(Items.END_CRYSTAL, 4), new ItemStack(Items.DRAGON_BREATH, 4), new ItemStack(Items.ELYTRA), new ItemStack(Items.SHULKER_BOX));
+            case 6 -> List.of(new ItemStack(Items.GOLD_BLOCK, 8), new ItemStack(Items.DIAMOND_BLOCK, 2), new ItemStack(Items.EMERALD_BLOCK, 2), new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 2), new ItemStack(Items.TOTEM_OF_UNDYING, 2), new ItemStack(Items.NETHERITE_INGOT, 4));
+            case 7 -> List.of(new ItemStack(Items.NAME_TAG, 6), new ItemStack(Items.LEAD, 6), new ItemStack(Items.AXOLOTL_BUCKET), new ItemStack(Items.SADDLE), new ItemStack(Items.TROPICAL_FISH_BUCKET, 3));
+            default -> List.of(new ItemStack(Items.FLOWERING_AZALEA, 4), new ItemStack(Items.SPORE_BLOSSOM, 4), new ItemStack(Items.MOSS_BLOCK, 32), new ItemStack(Items.BIG_DRIPLEAF, 8), new ItemStack(Items.GLOW_BERRIES, 16), new ItemStack(Items.BONE_MEAL, 64));
+        });
+        l.add(secretNote(n));
+        return l;
+    }
+
+    private static void secrets(CastleJob j) {
+        Block[] floors = {Blocks.PRISMARINE_BRICKS, Blocks.JUKEBOX, Blocks.POLISHED_DEEPSLATE, Blocks.LAPIS_BLOCK, Blocks.POLISHED_TUFF,
+                Blocks.OBSIDIAN, Blocks.GOLD_BLOCK, Blocks.MOSS_BLOCK, Blocks.MOSS_BLOCK};
+        for (int n = 0; n < 9; n++) {
+            int k = n < 2 ? n : n + 1; // skip the slot at 90 degrees (great hall)
+            double ang = Math.toRadians(18.0 + 36.0 * k);
+            int cx = (int) Math.round(86 * Math.cos(ang)), cz = (int) Math.round(86 * Math.sin(ang));
+            int fx = 0, fz = 0;
+            if (Math.abs(cx) >= Math.abs(cz)) fx = cx > 0 ? 1 : -1;
+            else fz = cz > 0 ? 1 : -1;
+            for (int x = cx - 4; x <= cx + 4; x++) {
+                for (int z = cz - 4; z <= cz + 4; z++) {
+                    boolean edge = Math.abs(x - cx) == 4 || Math.abs(z - cz) == 4;
+                    j.set(x, 0, z, edge ? Blocks.POLISHED_BLACKSTONE_BRICKS : floors[n]);
+                    for (int y = 1; y <= 5; y++) j.set(x, y, z, edge ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.AIR);
+                    j.set(x, 6, z, Blocks.POLISHED_BLACKSTONE_BRICKS);
+                }
+            }
+            j.set(cx, 5, cz, Blocks.SEA_LANTERN);
+            // the "cracked" plug that gives the door away to a careful eye
+            j.set(cx - fx * 4, 1, cz - fz * 4, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS);
+            j.set(cx - fx * 4, 2, cz - fz * 4, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS);
+            int chx = cx + fx * 3, chz = cz + fz * 3;
+            j.set(chx, 1, chz, Blocks.CHEST.getDefaultState().with(ChestBlock.FACING, dirOf(-fx, -fz)));
+            j.chests.add(new long[]{j.o.getX() + chx, j.o.getY() + 1, j.o.getZ() + chz, 100 + n, 1});
         }
     }
 
