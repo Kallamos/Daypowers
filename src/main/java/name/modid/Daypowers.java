@@ -240,8 +240,7 @@ public class Daypowers implements ModInitializer {
     private static final Map<Power, String[]> PASSIVES = new EnumMap<>(Power.class);
     private static final Map<Power, Formatting> POWER_COLOR = new EnumMap<>(Power.class);
     /** Abilities bosses never use (utility / toggles / self-only). */
-    private static final Set<String> BOSS_SKIP = Set.of("Dismiss Johnny", "Neutron Form", "Replay", "Anchor", "Overclock", "Infinity", "Pull Step", "Push Step",
-            "Phoenix", "Rewind", "Temporal Haven", "Gravity Anchor", "Gravity Repel", "Gravity Grip", "Bat Form", "Phoenix Wings", "Hunter's Pounce", "Slipstream", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil");
+    private static final Set<String> BOSS_SKIP = Set.of("Dismiss Johnny", "Neutron Form", "Replay", "Anchor", "Overclock", "Infinity", "Pull Step", "Push Step", "Phoenix", "Rewind", "Temporal Haven", "Gravity Anchor", "Gravity Repel", "Gravity Grip", "Bat Form", "Phoenix Wings", "Hunter's Pounce", "Slipstream", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil", "Encore", "Foresight", "Rift Gate", "Banish", "Long Shot", "Cinder Brand", "Ravager Charge", "Black Flash", "Focus Fire", "Rally", "Out of Time", "Capacitor", "Thunder Leap", "Bear Trap", "Bounty", "Binding Vow", "Blood Mist", "Dominion", "Reverse Technique", "Scramble");
 
     private static Ability ab(String name, int day, double cd0, double cd1, String desc, Cast c) {
         return new Ability(name, day, cd0, cd1, desc, c);
@@ -282,9 +281,11 @@ public class Daypowers implements ModInitializer {
 
         KITS.put(Power.FIREBALL, List.of(
                 ab("Fireball", 1, 4, 26, "Hurl a fireball. A direct hit slays the one it strikes; the blast around it scorches everything nearby without harming the terrain. Later you hurl a volley. Use it again while a fireball is still flying to detonate it where it is.", Daypowers::fbPrimary),
+                ab("Magma Lance", 10, 9, 18, "Drive a lance of molten fire through everything in a long straight line. It hits bosses and giants far harder than a fireball ever could.", Daypowers::fbLance),
                 ab("Flame Burst", 10, 8, 30, "Erupt in a ring of fire that scorches and hurls back everything around you.", Daypowers::fbBurst),
                 ab("Ember Mines", 25, 20, 45, "Scatter hidden mines of fire around the spot you look at. Enemies that step near one set it off, and a blast sets off every mine near it. A trap for the smart: lure, kite, and watch the chain reaction.", Daypowers::fbMines),
                 ab("Fire Tornado", 25, 20, 45, "Conjure a roaring tornado of fire that follows where you look, lifting, scorching and flinging everything it touches. Steer it into a crowd.", Daypowers::fbTornado),
+                ab("Cinder Brand", 40, 18, 32, "REQUIRES the Brand skill. Burn a brand into the enemy you look at: it smoulders and takes much more damage from everything you throw at it. Made for bosses.", Daypowers::fbBrand),
                 ab("Phoenix Wings", 50, 30, 50, "REQUIRES the Wings skill. Burst into flaming wings and FLY. Longer and fiercer by day, shorter and weaker at night. You scorch everything beneath and around you, and crash down in a fiery shockwave when it ends.", Daypowers::fbWings),
                 ab("Fire Dash", 50, 12, 30, "Rocket forward as a living flame, burning everything you pass through.", Daypowers::fbDash),
                 ab("Phoenix", 75, 60, 120, "Become a phoenix: if you would die, you rise again in a burst of flame.", Daypowers::fbPhoenix),
@@ -293,9 +294,12 @@ public class Daypowers implements ModInitializer {
         KITS.put(Power.JOHNNY, List.of(
                 ab("Summon Johnny", 1, 20, 90, "Summon Johnny, a loyal Vindicator bruiser. Use it again while he lives to call him to your side for free.", Daypowers::jPrimary),
                 ab("Dismiss Johnny", 1, 0, 0, "Send Johnny and all your other allies away.", Daypowers::jDismiss),
+                ab("Focus Fire", 10, 14, 28, "Order all your allies onto the enemy you look at: they turn on it together, faster and stronger, and it glows for everyone to see.", Daypowers::jFocus),
                 ab("Sharpshooter", 10, 20, 50, "Call a pillager sniper. He snipes your target with sure-hit shots from far away, harder on marked enemies, and shoots faster the stronger you are.", Daypowers::jArcher),
                 ab("Bulwark", 25, 35, 80, "Call an iron guardian that holds the front line and draws enemies to it.", Daypowers::jBulwark),
+                ab("Rally", 40, 30, 60, "A war cry: every ally is healed to full, hardened and regenerating, and you are mended and cleansed too.", Daypowers::jRally),
                 ab("Charm", 50, 35, 80, "Bend the hostile creatures around you to your will; they fight for you for a time.", Daypowers::jCharm),
+                ab("Ravager Charge", 60, 40, 85, "REQUIRES the Ram skill. Unleash a rampaging Ravager that tramples whatever it meets.", Daypowers::jRam),
                 ab("Warlock", 75, 45, 100, "Call a warlock who rains fangs on your enemies from behind your lines.", Daypowers::jWarlock),
                 ab("Legion", 100, 100, 160, "Summon a full war band at peak strength.", Daypowers::jLegion)));
 
@@ -304,18 +308,23 @@ public class Daypowers implements ModInitializer {
                 ab("Stasis", 1, 14, 35, "Lock the enemy you look at (more at higher power) in stasis. Every hit you land on them is stored and comes back as an echo when time resumes.", Daypowers::tsStasis),
                 ab("Temporal Rift", 10, 18, 45, "Tear a rift in time where you look: enemies inside crawl, weaken and age, taking damage, while projectiles crawl and you move at full speed.", Daypowers::tsSlowField),
                 ab("Time Blades", 25, 22, 55, "Unleash a barrage of unseen blades on every enemy around you.", Daypowers::tsBarrage),
+                ab("Out of Time", 40, 40, 70, "Step outside the flow of time: for a moment nothing can touch you and enemies forget you. You return in a burst that hurts and slows what is near, and mends you.", Daypowers::tsOutOfTime),
                 ab("Reversal", 50, 20, 45, "Turn every projectile around you back on whoever fired it, and slow the enemies that remain.", Daypowers::tsReversal),
                 ab("Snapback", 50, 20, 45, "Mark where every enemy around you stands. A few seconds later they are yanked back to those spots and hurt, and the further they ran, the harder it hits. Make them run.", Daypowers::tsSnapback),
+                ab("Encore", 60, 30, 60, "REQUIRES the Encore skill. Repeat the last ability you used, instantly and for free.", Daypowers::tsEncore),
                 ab("Chrono Skip", 75, 60, 90, "Skip ahead in time: most of your other cooldowns are cut down at once and you move in fast-forward for a few seconds.", Daypowers::tsSkip),
                 ab("World Stop", 100, 120, 180, "Stop the world for a long time. Every strike you land is stored and released as one ruinous echo.", Daypowers::tsWorldStop)));
 
         KITS.put(Power.DOMAIN, List.of(
                 ab("Domain Expansion", 1, 20, 70, "Expand a domain around you. Enemies inside cannot escape, and every one of them is cut by unavoidable slashes. At high power the slashes destroy ordinary creatures outright.", Daypowers::dmPrimary),
                 ab("Dismantle", 10, 6, 15, "Fire a fan of invisible slashes down the line you are looking.", Daypowers::dmDismantle),
+                ab("Hemorrhage", 25, 25, 50, "Open a wound on every enemy around you. They bleed for a long while, through armor, and bosses bleed too.", Daypowers::dmHemorrhage),
                 ab("Cleave", 25, 12, 30, "A single devastating cut at the enemy you look at. It slays what it strikes.", Daypowers::dmCleave),
+                ab("Black Flash", 25, 22, 40, "REQUIRES the Flash skill. For a while your melee blows can land as a Black Flash, a crushing, distorted strike. Landing them in a row builds a streak and a bigger one.", Daypowers::dmFlash),
                 ab("Bladeward", 40, 25, 45, "Wrap yourself in a ring of whirling blades. Everything that comes close is cut and shoved back, enemy projectiles are sliced out of the air, and you are hardened against what gets through. A defence that bites.", Daypowers::dmBladeward),
-                ab("Shadow Step", 50, 10, 25, "Slip through shadow behind the nearest enemy and cut them down.", Daypowers::dmStep),
-                ab("Rending Storm", 75, 30, 70, "Become a whirlwind of slashes that tears at everything around you while you move.", Daypowers::dmStorm),
+                ab("Binding Vow", 50, 45, 80, "Swear a vow in blood: lose a quarter of your health and for a while gain huge strength and speed, and your cooldowns tick twice as fast. You pay for it in weakness after.", Daypowers::dmVow),
+                ab("Reverse Technique", 60, 30, 60, "Turn the curse inward: heal a great share of your health over a few seconds and cleanse every ailment.", Daypowers::dmReverse),
+                ab("Dominion", 75, 35, 70, "Your presence alone brings everything around you to its knees: enemies are crushed, slowed and weakened and lose track of you. Bosses resist.", Daypowers::dmDominion),
                 ab("Executioner's Cage", 100, 60, 100, "Seal the enemy you look at, and everything near it, in a sphere of whirling blades. Nothing can leave. It is cut again and again, and finished by one enormous cut when the cage closes. Made for killing one big thing.", Daypowers::dmCage)));
 
         KITS.put(Power.REWIND, List.of(
@@ -326,15 +335,19 @@ public class Daypowers implements ModInitializer {
                 ab("Time Loop", 25, 30, 70, "Record every blow you take while shielded, then throw it all back at your enemies, multiplied, and heal from it.", Daypowers::rwLoop2),
                 ab("Undo", 40, 12, 28, "Erase the enemy you look at from its last moment. A foe that is charging a big attack has that attack undone (and takes double damage); otherwise it is struck, slowed and thrown back.", Daypowers::rwUndo),
                 ab("Entropy", 50, 25, 60, "Age your enemies, stripping a share of their life and withering them.", Daypowers::rwEntropy),
+                ab("Foresight", 50, 35, 65, "REQUIRES the Foresight skill. You see the next few blows before they land: the next several hits against you simply never happen.", Daypowers::rwForesight),
                 ab("Overclock", 75, 60, 120, "Refresh your other abilities and race ahead of time.", Daypowers::rwOverclock2),
                 ab("Paradox", 100, 120, 180, "Erase your enemies' recent history: they are torn apart while you return renewed and every other cooldown resets.", Daypowers::rwParadox2)));
 
         KITS.put(Power.BLINK, List.of(
                 ab("Blink", 1, 6, 3, "Teleport far in the direction you look. Everything on the path is slashed, and your landing strikes back. Chain several blinks before the cooldown starts.", Daypowers::blPrimary),
                 ab("Phantom Flurry", 10, 15, 35, "Lock onto the enemy you look at and flash around it, striking from every side in a rapid single-target burst, then return.", Daypowers::blFlurry),
+                ab("Rift Gate", 10, 22, 45, "REQUIRES the Portals skill. Open a gate under your feet and a second one where you look. Anything that steps into one comes out of the other.", Daypowers::blGate),
                 ab("Swap", 25, 10, 25, "Trade places with the enemy you are looking at, blinding them.", Daypowers::blSwap),
                 ab("Slipstream", 40, 28, 50, "For a short while every time you are hit you slip away: a free blink away from your attacker, a burst of speed and a slash where you stood. It triggers only a few times.", Daypowers::blSlip),
                 ab("Phase Walk", 50, 30, 60, "Turn ghostly; enemies you pass through are cut.", Daypowers::blPhase),
+                ab("Scramble", 60, 30, 55, "Shuffle space around you: every enemy is flung to a random spot, blinded and robbed of its target. Bosses are only slowed.", Daypowers::blScramble),
+                ab("Banish", 65, 40, 75, "REQUIRES the Banish skill. Exile the enemy you look at to the void high above for a few seconds. It returns and crashes back down, hurt and slowed. Not bosses.", Daypowers::blBanish),
                 ab("Rift Wall", 75, 20, 45, "Tear open a wall of spatial blades across your path. Enemies crossing it are cut and slowed again and again, and it erases enemy projectiles. Block a corridor, split a crowd, or cover your retreat.", Daypowers::blRiftWall),
                 ab("Infinite Cuts", 100, 90, 150, "Become a blur of cuts, teleporting between the enemies around you.", Daypowers::blCuts)));
 
@@ -353,35 +366,44 @@ public class Daypowers implements ModInitializer {
         KITS.put(Power.LEECH, List.of(
                 ab("Leech", 1, 12, 40, "Drain life from every enemy near you. The more enemies you drain at once, the stronger it gets.", Daypowers::lcPrimary),
                 ab("Blood Tether", 10, 10, 30, "Bind the enemy you look at: it bleeds life to you and cannot flee far.", Daypowers::lcTether),
+                ab("Sanguine Shell", 10, 22, 45, "Turn your own blood into a shell of absorption that hardens you. Enemies that press close feed it.", Daypowers::lcShell),
                 ab("Bat Form", 25, 25, 45, "REQUIRES the Nightform skill. Dissolve into a swarm of bats and FLY. Enemies you pass through are bitten and you drink their life. Lasts far longer at night.", Daypowers::lcBat),
                 ab("Frenzy", 25, 35, 80, "For a time, every blow you land heals you in full.", Daypowers::lcFrenzy),
+                ab("Blood Mist", 40, 30, 60, "Exhale a crimson mist that follows you: enemies in it are blinded, slowed and forget you, while you heal, speed and fade from sight.", Daypowers::lcMist),
                 ab("Parasite", 50, 30, 70, "Infect your enemies; they bleed life to you over time.", Daypowers::lcParasite),
+                ab("Rupture", 60, 30, 60, "Every enemy you have recently wounded bursts: a share of their max health in damage, and you drink part of it.", Daypowers::lcRupture),
                 ab("Blood Nova", 75, 30, 80, "Convert your protection into a burst of blood.", Daypowers::lcNova),
                 ab("Feast of Souls", 100, 100, 170, "A channelled feast: it drags enemies in while draining them, and devours weak creatures at the end.", Daypowers::lcFeast)));
 
         KITS.put(Power.MARK, List.of(
                 ab("Mark", 1, 8, 20, "Lock onto an enemy almost automatically: the one you look at, or the best one in front of you. A tracking shot hits it at once and it is marked, so every hit on it (yours and your allies') hurts far more.", Daypowers::mkPrimary),
                 ab("Seeking Volley", 10, 10, 30, "Loose a volley of strikes that seek out your target, every marked enemy and the nearest foes, marking whatever they hit.", Daypowers::mkVolley),
+                ab("Bear Trap", 10, 14, 26, "Lay an unseen trap where you look. The first enemy near it is rooted, weakened, marked and hurt.", Daypowers::mkTrap),
                 ab("Hunter's Pounce", 25, 10, 22, "REQUIRES the Pounce skill. Leap across the map onto the enemy you look at and strike it. A marked prey takes 60% more, and a kill resets the Pounce.", Daypowers::mkPounce),
                 ab("Hunter's Veil", 25, 18, 40, "Vanish: you turn invisible, hardy and quick, hunting mobs lose track of you, and every enemy around you is revealed.", Daypowers::mkVeil),
+                ab("Long Shot", 40, 18, 34, "REQUIRES the Long Shot skill. A single shot of extreme range: the farther the target, the harder it hits. Marked prey takes more, and a kill refunds most of the cooldown.", Daypowers::mkLongShot),
                 ab("Execution", 50, 25, 45, "Finish a marked or wounded target on the spot. Use it on an unmarked healthy enemy and it marks them instead, for free.", Daypowers::mkExecution),
+                ab("Bounty", 60, 35, 65, "Put a bounty on the toughest enemy near you: everything you do to it hurts far more for a while, and collecting it heals you and speeds your cooldowns.", Daypowers::mkBounty),
                 ab("Dragnet", 75, 30, 60, "Cast a net over many enemies at once: they are marked, struck and slowed.", Daypowers::mkMass),
                 ab("Judgement", 100, 100, 160, "Every marked enemy is judged, and sentenced.", Daypowers::mkJudgement)));
 
         KITS.put(Power.SURGE, List.of(
                 ab("Surge", 1, 28, 40, "Overdrive: a shockwave, big buffs, and lightning that smites the nearest foe. Kills extend it and strengthen you. Cast it AGAIN while it runs to stack it: stronger buffs, shockwave and lightning, a new glow colour. Stacking adds NO time and gets much harder with every stack: you need a growing number of kills since the last stack (a boss kill counts for a whole crowd) and a pause between stacks. Stacks fade fast if you stop killing.", Daypowers::sgPrimary),
                 ab("Thunder Dash", 10, 8, 25, "Dash forward in a streak of lightning, stunning what you pass. During Surge it hits harder and extends the Surge.", Daypowers::sgDash),
+                ab("Arc Flash", 10, 10, 22, "A blinding cone of lightning: everything in front is shocked, blinded and slowed.", Daypowers::sgArc),
                 ab("Chain Lightning", 25, 12, 35, "A bolt that leaps from enemy to enemy. During Surge it leaps further and hits harder.", Daypowers::sgChain),
+                ab("Capacitor", 25, 25, 55, "Become a capacitor: damage you take is halved and stored, then released as a thunderous burst around you.", Daypowers::sgCapacitor),
                 ab("Ball Lightning", 40, 18, 40, "Release a slow orb of lightning along your aim. When it stops it hangs in the air, snapping at the nearest enemies, then bursts.", Daypowers::sgBall),
                 ab("Storm Call", 50, 35, 80, "Call a lightning storm down on an area. It hits harder during Surge.", Daypowers::sgStorm),
+                ab("Thunder Leap", 60, 18, 40, "REQUIRES the Leap skill. Vault high into the sky on a bolt of lightning and come down in a shockwave. Sneak in mid-air to dive.", Daypowers::sgLeap),
                 ab("Static Overload", 75, 40, 90, "Charge up, then discharge a wave of lightning. During Surge it charges twice as fast, hits harder and extends the Surge.", Daypowers::sgOverload),
                 ab("Thunder God", 100, 120, 180, "Become a storm: you strike down enemies constantly, then discharge.", Daypowers::sgGod)));
     }
 
     // ------------------------------------------------------------- skill tree
 
-    private static final String[] NODES = {"potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "vampirism", "command", "echo", "exposure", "overcharge", "weight", "volatile", "blastpower", "blastrange", "nuke", "barrage", "cinder", "pack", "sniper", "unbroken", "hold", "sharpen", "warden", "fan", "shockwave", "sanctuary", "impact", "charges", "blue", "red", "slam", "plague", "spread", "tempest", "conductor", "step", "momentum", "tornado", "snap", "shrine", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "nightform", "wings", "pounce", "adapt"};
-    private static final int[] NODE_MAX = {5, 5, 3, 5, 5, 3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 3, 3, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+    private static final String[] NODES = {"potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "vampirism", "command", "echo", "exposure", "overcharge", "weight", "volatile", "blastpower", "blastrange", "nuke", "barrage", "cinder", "pack", "sniper", "unbroken", "hold", "sharpen", "warden", "fan", "shockwave", "sanctuary", "impact", "charges", "blue", "red", "slam", "plague", "spread", "tempest", "conductor", "step", "momentum", "tornado", "snap", "shrine", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "nightform", "wings", "pounce", "adapt", "brand", "ram", "encore", "flash", "foresight", "portals", "banish", "longshot", "leap"};
+    private static final int[] NODE_MAX = {5, 5, 3, 5, 5, 3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 3, 3, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
     private static final String[] NODE_DESC = {
             "OFFENSE - Potency: +5% power damage per level.",
             "OFFENSE - Haste: -5% ability cooldowns per level.",
@@ -436,22 +458,31 @@ public class Daypowers implements ModInitializer {
             "LEECH SKILL - Nightform: UNLOCKS Bat Form (fly, bite, drink life). Each level: +12% flight time and 15% harder bites. At night the form lasts 80% longer.",
             "FIREBALL SKILL - Wings: UNLOCKS Phoenix Wings (flaming flight). Each level: +12% flight time and 15% harder scorching.",
             "MARK SKILL - Pounce: UNLOCKS Hunter's Pounce (a leap onto your prey). Each level: +15% damage. A kill resets it.",
-            "UTILITY - Adaptation: your power shrugs off bad ground. Each level removes 20% of any environment penalty (level 5 removes it entirely). Bonuses are unaffected."};
+            "UTILITY - Adaptation: your power shrugs off bad ground. Each level removes 20% of any environment penalty (level 5 removes it entirely). Bonuses are unaffected.",
+            "FIREBALL SKILL - Brand: UNLOCKS Cinder Brand. Each level: the brand lasts 10% longer and amplifies your damage 5% more.",
+            "JOHNNY SKILL - Ram: UNLOCKS Ravager Charge. Each 2 levels: the Ravager hits harder.",
+            "TIME STOP SKILL - Encore: UNLOCKS Encore, which repeats your last ability for free.",
+            "DOMAIN SKILL - Flash: UNLOCKS Black Flash. Each level: +5% flash chance and bigger flashes.",
+            "REWIND SKILL - Foresight: UNLOCKS Foresight. Each 2 levels: one more blow is foreseen.",
+            "BLINK SKILL - Portals: UNLOCKS Rift Gate (and longer gates each level).",
+            "BLINK SKILL - Banish: UNLOCKS Banish. Each level: the exile lasts 10% longer and the crash lands 12% harder.",
+            "MARK SKILL - Long Shot: UNLOCKS Long Shot. Each level: +15% damage.",
+            "SURGE SKILL - Leap: UNLOCKS Thunder Leap. Each level: +15% shockwave damage."};
 
     /** Each power has its own skill tree: the building blocks that matter to it. */
     private static final EnumMap<Power, List<String>> TREES = new EnumMap<>(Power.class);
 
     static {
-        TREES.put(Power.FIREBALL, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "culling", "nuke", "barrage", "cinder", "tornado", "wings", "adapt"));
-        TREES.put(Power.JOHNNY, List.of("potency", "haste", "ward", "vitality", "recovery", "duration", "command", "pack", "sniper", "adapt"));
-        TREES.put(Power.TIMESTOP, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "echo", "unbroken", "hold", "snap", "adapt"));
-        TREES.put(Power.DOMAIN, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "culling", "sharpen", "warden", "fan", "shrine", "adapt"));
-        TREES.put(Power.REWIND, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "shockwave", "sanctuary", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "adapt"));
-        TREES.put(Power.BLINK, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "vampirism", "impact", "charges", "adapt"));
+        TREES.put(Power.FIREBALL, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "culling", "nuke", "barrage", "cinder", "tornado", "wings", "brand", "adapt"));
+        TREES.put(Power.JOHNNY, List.of("potency", "haste", "ward", "vitality", "recovery", "duration", "command", "pack", "sniper", "ram", "adapt"));
+        TREES.put(Power.TIMESTOP, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "echo", "unbroken", "hold", "snap", "encore", "adapt"));
+        TREES.put(Power.DOMAIN, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "culling", "sharpen", "warden", "fan", "shrine", "flash", "adapt"));
+        TREES.put(Power.REWIND, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "shockwave", "sanctuary", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "foresight", "adapt"));
+        TREES.put(Power.BLINK, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "vampirism", "impact", "charges", "portals", "banish", "adapt"));
         TREES.put(Power.GRAVITY, List.of("potency", "haste", "ward", "vitality", "reach", "duration", "culling", "weight", "blue", "red", "slam", "step", "adapt"));
         TREES.put(Power.LEECH, List.of("potency", "haste", "pierce", "ward", "vitality", "vampirism", "reach", "culling", "plague", "nightform", "adapt"));
-        TREES.put(Power.MARK, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "exposure", "sniper", "spread", "volatile", "blastpower", "blastrange", "pounce", "adapt"));
-        TREES.put(Power.SURGE, List.of("potency", "haste", "ward", "vitality", "reach", "culling", "vampirism", "overcharge", "tempest", "conductor", "momentum", "adapt"));
+        TREES.put(Power.MARK, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "exposure", "sniper", "spread", "volatile", "blastpower", "blastrange", "pounce", "longshot", "adapt"));
+        TREES.put(Power.SURGE, List.of("potency", "haste", "ward", "vitality", "reach", "culling", "vampirism", "overcharge", "tempest", "conductor", "momentum", "leap", "adapt"));
     }
 
     private static List<String> treeOf(Power pw) {
@@ -548,6 +579,16 @@ public class Daypowers implements ModInitializer {
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
             if (!(victim.getEntityWorld() instanceof ServerWorld sw)) return true;
+            if (victim instanceof ServerPlayerEntity fp && amount > 0 && !source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+                int[] fc = FORESIGHT.get(fp.getUuid());
+                if (fc != null && fc[0] > 0) {
+                    fc[0]--;
+                    particles(sw, ParticleTypes.ENCHANT, mid(fp), 25, 0.6, 0.3);
+                    sound(sw, pos(fp), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.2f, 1.5f);
+                    bar(fp, "Foreseen! " + fc[0] + " left.", Formatting.LIGHT_PURPLE);
+                    return false;
+                }
+            }
             if (BOSSES.containsKey(victim.getUuid()) && ("inWall".equals(source.getName()) || "drown".equals(source.getName()))) return false;
             if (victim.getCommandTags().contains(FINAL_TAG) && !finalDamageAllowed(sw, victim, source, amount)) return false;
             if (!POWER_DMG && victim instanceof ServerPlayerEntity && source.getAttacker() instanceof LivingEntity bossAtk
@@ -631,6 +672,7 @@ public class Daypowers implements ModInitializer {
             if (!(entity instanceof MobEntity m)) return;
             if (m instanceof VexEntity vx) adoptVex(vx);
             Set<String> tags = entity.getCommandTags();
+            if (tags.contains(BOSS_TAG) || tags.contains(FINAL_TAG)) m.setPersistent(); // bosses never despawn, however far away
             if (tags.contains(ALLY_TAG) && !ALLY_TO_OWNER.containsKey(entity.getUuid())) {
                 entity.discard();
                 return;
@@ -1171,6 +1213,23 @@ public class Daypowers implements ModInitializer {
         SCALING.put("Bladeward", p -> f("blades %.0f + %.0f%% max HP per hit, Resistance %d, lasts %.0fs", lerp(6, 40, p), lerp(0.5, 2, p), lerpI(1, 3, p), lerp(7, 11, p)));
         SCALING.put("Slipstream", p -> f("%d slips in %.0fs, slash %.0f + %.0f%% max HP", lerpI(2, 4, p), lerp(8, 12, p), lerp(8, 50, p), lerp(2, 6, p)));
         SCALING.put("Ball Lightning", p -> f("zaps %.0f every 0.4s, bursts %.0f, lasts %.0fs", lerp(10, 85, p), lerp(10, 85, p) * 1.5, lerp(6, 10, p)));
+        SCALING.put("Magma Lance", p -> f("%.0f + %.0f%% max HP down a %.0f block line (x1.35 on bosses)", lerp(30, 220, p), lerp(3, 10, p), lerp(30, 50, p)));
+        SCALING.put("Cinder Brand", p -> f("branded foe takes x%.2f from you for %.0fs, burns %.0f/s", 1.25 + 0.35 * p, lerp(8, 14, p), lerp(5, 40, p)));
+        SCALING.put("Focus Fire", p -> f("allies +Strength for %.0fs", lerp(8, 14, p)));
+        SCALING.put("Out of Time", p -> f("untouchable %.1fs, return burst %.0f", lerp(2, 3.5, p), lerp(15, 110, p)));
+        SCALING.put("Hemorrhage", p -> f("%.0f + %.1f%% max HP twice a second for 8s, radius %.0f", lerp(2, 16, p), lerp(0.2, 0.8, p), lerp(10, 16, p)));
+        SCALING.put("Binding Vow", p -> f("-25%% HP, Strength %d for %.0fs, cooldowns x2 speed", lerpI(2, 5, p), lerp(10, 16, p)));
+        SCALING.put("Reverse Technique", p -> f("heals %.0f%% max HP over 5s", lerp(30, 60, p)));
+        SCALING.put("Dominion", p -> f("radius %.0f, %.0fs", lerp(12, 20, p), lerp(3, 5, p)));
+        SCALING.put("Scramble", p -> f("radius %.0f", lerp(10, 14, p)));
+        SCALING.put("Sanguine Shell", p -> f("shell %.0f (max 60%% HP)", lerp(8, 70, p)));
+        SCALING.put("Rupture", p -> f("%.0f + %.0f%% max HP to everything you hit lately", lerp(20, 150, p), lerp(6, 14, p)));
+        SCALING.put("Bear Trap", p -> f("%.0f + %.0f%% max HP, rooted %.1fs", lerp(20, 150, p), lerp(3, 8, p), lerp(2.5, 4.5, p)));
+        SCALING.put("Long Shot", p -> f("%.0f + %.0f%% max HP, up to x1.8 at long range", lerp(40, 300, p), lerp(4, 12, p)));
+        SCALING.put("Bounty", p -> f("x%.2f damage from you for %.0fs", 1.3 + 0.3 * p, lerp(10, 16, p)));
+        SCALING.put("Arc Flash", p -> f("%.0f + 2%% max HP in a cone of %.0f", lerp(8, 70, p), lerp(9, 14, p)));
+        SCALING.put("Capacitor", p -> f("stores for %.0fs, releases up to %.0f", lerp(7, 10, p), lerp(150, 700, p)));
+        SCALING.put("Thunder Leap", p -> f("shockwave %.0f, radius %.0f", lerp(20, 150, p), lerp(5, 8, p)));
         SCALING.put("Rewind", p -> f("shockwave radius %.0f, %.0f + %.0f%% max HP", lerp(5, 12, p), lerp(8, 60, p), lerp(3, 13, p)));
         SCALING.put("Blink", p -> f("range %.0f blocks, %d charges, slash %.0f + %.0f%% max HP", lerp(16, 120, p), lerpI(2, 4, p), lerp(10, 60, p), lerp(2, 7, p)));
         SCALING.put("Gravity Wave", p -> f("cone %.0f blocks long, %.0f + %.0f%% max HP per hit, again on every collision and landing", lerp(14, 28, p), lerp(12, 80, p), lerp(3, 9, p)));
@@ -1510,7 +1569,7 @@ public class Daypowers implements ModInitializer {
     /** Standard power damage (respects invulnerability frames). */
     private static void hurt(ServerWorld w, LivingEntity o, LivingEntity e, double amt, String what) {
         if (amt <= 0 || !e.isAlive()) return;
-        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o);
+        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o) * extraMul(w, o, e);
         a = bossCap(o, e, a);
         noteDealt(o, e, a);
         alert(e, o, what);
@@ -1526,7 +1585,7 @@ public class Daypowers implements ModInitializer {
     /** Guaranteed damage that ignores invulnerability frames (rapid multi-hit abilities). */
     private static void chip(ServerWorld w, LivingEntity o, LivingEntity e, double amt, String what) {
         if (amt <= 0 || !e.isAlive()) return;
-        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o);
+        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o) * extraMul(w, o, e);
         a = bossCap(o, e, a);
         noteDealt(o, e, a);
         alert(e, o, what);
@@ -1722,6 +1781,26 @@ public class Daypowers implements ModInitializer {
         boolean melee = attacker == owner && source.getSource() == owner;
         Power pw = powerOf(owner);
 
+        // Black Flash: melee blows that crit in streaks
+        long[] bf = melee ? BFLASH.get(ownerId) : null;
+        if (bf != null) {
+            if (TICK >= bf[0]) {
+                BFLASH.remove(ownerId);
+            } else if (victim.isAlive()) {
+                int fl = skill(owner, "flash");
+                if (ThreadLocalRandom.current().nextDouble() < 0.30 + 0.05 * fl + 0.04 * bf[1]) {
+                    bf[1] = Math.min(6L, bf[1] + 1L);
+                    chip(w, owner, victim, taken * (1.0 + 0.6 * bf[1] + 0.1 * fl) + lerp(10, 120, s.p), "Black Flash");
+                    particles(w, ParticleTypes.SQUID_INK, mid(victim), 40, 0.4, 0.3);
+                    ring(w, ParticleTypes.CRIT, pos(victim).add(0, 0.8, 0), 2.0, 20);
+                    sound(w, pos(victim), SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 1.0f, 1.8f);
+                    bar(owner, "BLACK FLASH x" + bf[1] + "!", Formatting.DARK_PURPLE);
+                } else {
+                    bf[1] = Math.max(0L, bf[1] - 1L);
+                }
+            }
+        }
+
         // Time Stop bookkeeping
         if (TS_OWNERS.contains(ownerId) && FROZEN_GLOBAL.contains(victim.getUuid())) {
             STORED.merge(victim.getUuid(), taken, Float::sum);
@@ -1803,6 +1882,12 @@ public class Daypowers implements ModInitializer {
 
     private static ActionResult tryTrigger(PlayerEntity player, World world, Hand hand) {
         if (world.isClient() || !(player instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
+        ItemStack star0 = sp.getStackInHand(hand);
+        if (star0.isOf(Items.NETHER_STAR) && world instanceof ServerWorld sw0) {
+            // a Nether Star used near the sleeping axolotl is for the axolotl, never a power change
+            MobEntity ax = nearbyFinal(sw0, sp, 16.0);
+            if (ax != null) return axoAscend(sp, sw0, ax, star0);
+        }
         Power pw = getPower(sp);
         if (pw == null) return ActionResult.PASS;
         ItemStack stack = sp.getStackInHand(hand);
@@ -1882,6 +1967,7 @@ public class Daypowers implements ModInitializer {
         boolean ok = a.cast().run(pl, w, s);
         if (ok) {
             maybeQuip(pl, power);
+            if (!a.name().equals("Encore")) LAST_CAST.put(pl.getUuid(), a);
             ready[slot] = TICK + cdTicks(pl, a, s.p);
             if (skill(pl, "haste") >= 3 && ThreadLocalRandom.current().nextDouble() < 0.12) {
                 ready[slot] = TICK + 20;
@@ -5115,6 +5201,14 @@ public class Daypowers implements ModInitializer {
                     if (st == null || !st.hasChildren()) continue;
                     long key = st.getPos().toLong() * 31L + sb.key().getValue().hashCode();
                     if (!STRUCT_DONE.add(key)) continue;
+                    // remembered on disk (scoreboard team), so a restart never gives a location a second roll
+                    String doneName = "dps" + Long.toUnsignedString(key, 36);
+                    if (server.getScoreboard().getTeam(doneName) != null) continue;
+                    try {
+                        server.getScoreboard().addTeam(doneName);
+                    } catch (Exception ex2) {
+                        LOGGER.warn("Could not record a structure boss roll", ex2);
+                    }
                     if (ThreadLocalRandom.current().nextDouble() >= 0.5) continue;
                     double a = ThreadLocalRandom.current().nextDouble() * Math.PI * 2;
                     double dist = 8 + ThreadLocalRandom.current().nextDouble() * 6;
@@ -5521,7 +5615,9 @@ public class Daypowers implements ModInitializer {
             Map.entry("volatile", 10), Map.entry("pack", 10), Map.entry("nuke", 8), Map.entry("tornado", 8),
             Map.entry("conductor", 8), Map.entry("momentum", 8), Map.entry("unbroken", 8), Map.entry("spread", 6),
             Map.entry("plague", 6), Map.entry("snap", 6), Map.entry("charges", 6), Map.entry("shrine", 8), Map.entry("replay", 6),
-            Map.entry("nightform", 6), Map.entry("wings", 6), Map.entry("pounce", 6));
+            Map.entry("nightform", 6), Map.entry("wings", 6), Map.entry("pounce", 6),
+            Map.entry("brand", 6), Map.entry("ram", 6), Map.entry("encore", 6), Map.entry("flash", 6), Map.entry("foresight", 6),
+            Map.entry("portals", 6), Map.entry("banish", 6), Map.entry("longshot", 6), Map.entry("leap", 6));
 
     private static boolean tryBuy(ServerPlayerEntity p, Scale s, String n) {
         int idx = nodeIdx(n);
@@ -5743,7 +5839,6 @@ public class Daypowers implements ModInitializer {
     /** Swap the theme ids for your own resource-pack sounds (for example "mypack:boss.faded") to get real songs. */
     private static final Phase[] PHASES = {
             new Phase(Power.LEECH, "Draining Tide", "minecraft:music_disc.mellohi", 96),
-            new Phase(Power.MARK, "Hunter's Moon", "minecraft:music_disc.chirp", 185),
             new Phase(Power.BLINK, "Void Hop", "minecraft:music_disc.otherside", 195),
             new Phase(Power.GRAVITY, "Heavy Waters", "minecraft:music_disc.ward", 251),
             new Phase(Power.FIREBALL, "Ember Bloom", "minecraft:music_disc.pigstep", 149),
@@ -5984,7 +6079,7 @@ public class Daypowers implements ModInitializer {
                 continue;
             }
 
-            int idx = Math.min(11, (int) ((1.0 - ax.getHealth() / ax.getMaxHealth()) * 12.0));
+            int idx = Math.min(PHASES.length - 1, (int) ((1.0 - ax.getHealth() / ax.getMaxHealth()) * PHASES.length));
             if (idx != st.phase) {
                 String stop = st.phase >= 0 ? PHASES[st.phase].theme() : null;
                 st.phase = idx;
@@ -5993,7 +6088,7 @@ public class Daypowers implements ModInitializer {
                 st.musicAt = TICK;
                 music(server, near, stop, PHASES[idx].theme());
                 for (ServerPlayerEntity sp : near) {
-                    sp.sendMessage(Text.literal("Phase " + (idx + 1) + "/12: " + PHASES[idx].title()).formatted(Formatting.AQUA, Formatting.BOLD), false);
+                    sp.sendMessage(Text.literal("Phase " + (idx + 1) + "/" + PHASES.length + ": " + PHASES[idx].title()).formatted(Formatting.AQUA, Formatting.BOLD), false);
                     sp.sendMessage(Text.literal(st.inv ? "<Axolotl the Invincible> " + INV_TAUNTS[idx] : "<Ancient Blue Axolotl> " + TAUNTS[idx]).formatted(st.inv ? Formatting.GOLD : Formatting.DARK_AQUA, Formatting.ITALIC), false);
                 }
                 sound(w, pos(ax), SoundEvents.ENTITY_AXOLOTL_SPLASH, 4.0f, 0.5f);
@@ -6002,7 +6097,7 @@ public class Daypowers implements ModInitializer {
                 st.musicAt = TICK;
                 music(server, near, null, PHASES[idx].theme());
             }
-            bar.setName(Text.literal((st.inv ? "Axolotl the Invincible" : "Ancient Blue Axolotl") + "  -  " + (idx + 1) + "/12  " + PHASES[idx].title()).formatted(st.inv ? Formatting.GOLD : Formatting.AQUA, Formatting.BOLD));
+            bar.setName(Text.literal((st.inv ? "Axolotl the Invincible" : "Ancient Blue Axolotl") + "  -  " + (idx + 1) + "/" + PHASES.length + "  " + PHASES[idx].title()).formatted(st.inv ? Formatting.GOLD : Formatting.AQUA, Formatting.BOLD));
             bar.setColor(st.inv ? BossBar.Color.YELLOW : BossBar.Color.BLUE);
             if (st.inv && st.waveAt > 0 && TICK >= st.waveAt) {
                 st.waveAt = TICK + 360 + ThreadLocalRandom.current().nextInt(120);
@@ -7601,10 +7696,28 @@ public class Daypowers implements ModInitializer {
         }, () -> { });
     }
 
+    private static MobEntity nearbyFinal(ServerWorld w, ServerPlayerEntity sp, double r) {
+        MobEntity best = null;
+        double bd = Double.MAX_VALUE;
+        for (MobEntity m : w.getEntitiesByClass(MobEntity.class, sp.getBoundingBox().expand(r), e -> e.isAlive() && e.getCommandTags().contains(FINAL_TAG))) {
+            double d = m.squaredDistanceTo(sp);
+            if (d < bd) {
+                bd = d;
+                best = m;
+            }
+        }
+        return best;
+    }
+
     private static ActionResult axoAscend(ServerPlayerEntity sp, ServerWorld w, Entity entity, ItemStack star) {
         if (!(entity instanceof MobEntity ax)) return ActionResult.PASS;
-        FinalState fs = FINALS.get(ax.getUuid());
-        if (fs == null) return ActionResult.PASS;
+        FinalState fs0 = FINALS.get(ax.getUuid());
+        if (fs0 == null) {
+            restoreFinal(ax, w);
+            fs0 = FINALS.get(ax.getUuid());
+        }
+        if (fs0 == null) return ActionResult.SUCCESS;
+        final FinalState fs = fs0;
         MinecraftServer server = w.getServer();
         if (ax.getCommandTags().contains("dp_inv")) {
             sp.sendMessage(Text.literal("It is already Invincible.").formatted(Formatting.GOLD), false);
@@ -8491,7 +8604,11 @@ public class Daypowers implements ModInitializer {
     }
 
     // ---------------------------------------------------------- mobility: skill-gated abilities
-    private static final Map<String, String> SKILL_GATED = Map.of("Bat Form", "nightform", "Phoenix Wings", "wings", "Hunter's Pounce", "pounce");
+    private static final Map<String, String> SKILL_GATED = Map.ofEntries(Map.entry("Bat Form", "nightform"), Map.entry("Phoenix Wings", "wings"),
+            Map.entry("Hunter's Pounce", "pounce"), Map.entry("Cinder Brand", "brand"), Map.entry("Ravager Charge", "ram"),
+            Map.entry("Encore", "encore"), Map.entry("Black Flash", "flash"), Map.entry("Foresight", "foresight"),
+            Map.entry("Rift Gate", "portals"), Map.entry("Banish", "banish"), Map.entry("Long Shot", "longshot"),
+            Map.entry("Thunder Leap", "leap"));
 
     private static int slotOf(Power pw, String name) {
         List<Ability> l = KITS.get(pw);
@@ -9187,6 +9304,646 @@ public class Daypowers implements ModInitializer {
             ring(w, ParticleTypes.ELECTRIC_SPARK, c, 5.0, 36);
             sound(w, c, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 0.9f, 1.6f);
         });
+        return true;
+    }
+
+    // ---------------------------------------------------------- ten abilities each: new kit members
+    private static final Map<UUID, Object[]> BRANDS = new HashMap<>();
+    private static final Map<UUID, Ability> LAST_CAST = new HashMap<>();
+    private static final Map<UUID, long[]> BFLASH = new HashMap<>();
+    private static final Map<UUID, int[]> FORESIGHT = new HashMap<>();
+
+    private static boolean isBig(LivingEntity e) {
+        return BOSSES.containsKey(e.getUuid()) || e.getCommandTags().contains(FINAL_TAG);
+    }
+
+    /** Brands and the Fireball boss-melter: extra damage multipliers on top of everything else. */
+    private static double extraMul(ServerWorld w, LivingEntity o, LivingEntity e) {
+        double m = 1.0;
+        Object[] b = BRANDS.get(e.getUuid());
+        if (b != null) {
+            if (TICK > (Long) b[1]) BRANDS.remove(e.getUuid());
+            else if (b[0].equals(o.getUuid())) m *= (Double) b[2];
+        }
+        if (isBig(e) && powerOf(o) == Power.FIREBALL) m *= 1.0 + 0.45 * scaleOf(o, w).p;
+        return m;
+    }
+
+    private static void brandTarget(LivingEntity o, LivingEntity e, double mul, int ticks) {
+        BRANDS.put(e.getUuid(), new Object[]{o.getUuid(), TICK + ticks, mul});
+        fx(e, StatusEffects.GLOWING, 1, ticks);
+    }
+
+    // ---- FIREBALL
+    private static boolean fbLance(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        Vec3d from = o.getEyePos();
+        Vec3d end = lookPoint(o, w, lerp(30, 50, p));
+        double range = from.distanceTo(end);
+        Vec3d dir = range < 0.5 ? o.getRotationVec(1.0F) : end.subtract(from).normalize();
+        double flat = lerp(30, 220, p) * (1.0 + 0.05 * skill(o, "pierce"));
+        double frac = lerp(0.03, 0.10, p);
+        for (LivingEntity e : foes(o, w, range + 2)) {
+            Vec3d rel = mid(e).subtract(from);
+            double proj = rel.dotProduct(dir);
+            if (proj < 0 || proj > range + 1) continue;
+            if (rel.subtract(dir.multiply(proj)).length() > 1.7 + e.getWidth() * 0.5) continue;
+            double big = isBig(e) ? 1.35 : 1.0;
+            hurtP(w, o, e, flat * big, frac * big, "Magma Lance");
+            e.setOnFireFor(6);
+            particles(w, ParticleTypes.FLAME, mid(e), 25, 0.4, 0.1);
+        }
+        line(w, ParticleTypes.FLAME, from.add(0, -0.25, 0), end, 0.4);
+        line(w, ParticleTypes.LAVA, from.add(0, -0.25, 0), end, 1.2);
+        sound(w, pos(o), SoundEvents.ENTITY_BLAZE_SHOOT, 1.5f, 0.6f);
+        sound(w, end, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 0.6f, 1.5f);
+        return true;
+    }
+
+    private static boolean fbBrand(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int br = skill(o, "brand");
+        LivingEntity t = lookTarget(o, w, lerp(30, 45, p));
+        if (t == null) {
+            bar(o, "Look at an enemy to brand.", Formatting.RED);
+            return false;
+        }
+        int dur = ticks(lerp(8, 14, p) * (1.0 + 0.1 * br));
+        double flat = lerp(5, 40, p);
+        double frac = lerp(0.01, 0.03, p);
+        brandTarget(o, t, 1.25 + 0.35 * p + 0.05 * br, dur);
+        alert(t, o, "Cinder Brand");
+        sound(w, pos(t), SoundEvents.ENTITY_BLAZE_SHOOT, 1.2f, 0.5f);
+        bar(o, "Branded: it takes much more from you.", Formatting.GOLD);
+        startActive(o, w, "Cinder Brand", dur, (owner, world, el) -> {
+            if (!t.isAlive()) return;
+            if (el % 4 == 0) particles(world, ParticleTypes.FLAME, mid(t), 6, 0.5, 0.05);
+            if (el % 20 == 10) {
+                hurtP(world, owner, t, flat, frac, "Cinder Brand");
+                t.setOnFireFor(3);
+            }
+        }, () -> { });
+        return true;
+    }
+
+    // ---- JOHNNY
+    private static boolean jFocus(LivingEntity o, ServerWorld w, Scale s) {
+        List<MobEntity> al = alliesOf(w.getServer(), o.getUuid());
+        if (al.isEmpty()) {
+            bar(o, "You have no allies to command.", Formatting.RED);
+            return false;
+        }
+        LivingEntity t0 = lookTarget(o, w, 40);
+        if (t0 == null) t0 = nearestFoe(o, w, pos(o), 30, new HashSet<>());
+        if (t0 == null) {
+            bar(o, "No target to focus on.", Formatting.RED);
+            return false;
+        }
+        final LivingEntity tgt = t0;
+        double p = s.p;
+        int dur = ticks(lerp(8, 14, p));
+        fx(tgt, StatusEffects.GLOWING, 1, dur);
+        for (MobEntity m : al) {
+            m.setTarget(tgt);
+            fx(m, StatusEffects.STRENGTH, lerpI(1, 3, p), dur);
+            fx(m, StatusEffects.SPEED, 2, dur);
+        }
+        startActive(o, w, "Focus Fire", dur, (owner, world, el) -> {
+            if (el % 20 != 0 || !tgt.isAlive()) return;
+            for (MobEntity m : alliesOf(world.getServer(), owner.getUuid())) if (m.getTarget() != tgt) m.setTarget(tgt);
+        }, () -> { });
+        sound(w, pos(o), SoundEvents.ENTITY_EVOKER_PREPARE_SUMMON, 1.0f, 1.4f);
+        bar(o, "Focus fire!", Formatting.GOLD);
+        return true;
+    }
+
+    private static boolean jRally(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        for (MobEntity m : alliesOf(w.getServer(), o.getUuid())) {
+            m.setHealth(m.getMaxHealth());
+            clearNegatives(m);
+            fx(m, StatusEffects.RESISTANCE, lerpI(2, 3, p), ticks(10));
+            fx(m, StatusEffects.REGENERATION, 2, ticks(10));
+            particles(w, ParticleTypes.HEART, mid(m), 8, 0.5, 0.05);
+        }
+        o.heal((float) (o.getMaxHealth() * 0.15));
+        clearNegatives(o);
+        fx(o, StatusEffects.RESISTANCE, 2, ticks(6));
+        ring(w, ParticleTypes.HAPPY_VILLAGER, pos(o).add(0, 0.5, 0), 6.0, 36);
+        sound(w, pos(o), SoundEvents.ENTITY_EVOKER_PREPARE_SUMMON, 1.2f, 1.6f);
+        return true;
+    }
+
+    private static boolean jRam(LivingEntity o, ServerWorld w, Scale s) {
+        Vec3d look = o.getRotationVec(1.0F);
+        MobEntity m = summonRole(o, w, s, EntityType.RAVAGER, "ram", "Ravager", allyLife(o, 35),
+                pos(o).add(look.x * 2.5, 0, look.z * 2.5), true);
+        if (m != null) {
+            fx(m, StatusEffects.STRENGTH, lerpI(1, 3, s.p) + skill(o, "ram") / 2, StatusEffectInstance.INFINITE);
+            fx(m, StatusEffects.SPEED, 2, StatusEffectInstance.INFINITE);
+            fx(m, StatusEffects.RESISTANCE, lerpI(1, 2, s.p), StatusEffectInstance.INFINITE);
+        }
+        sound(w, pos(o), SoundEvents.ENTITY_RAVAGER_ROAR, 1.2f, 0.8f);
+        return m != null;
+    }
+
+    // ---- TIME STOP
+    private static boolean tsOutOfTime(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int dur = ticks(lerp(2.0, 3.5, p));
+        boolean wasInv = o.isInvulnerable();
+        o.setInvulnerable(true);
+        fx(o, StatusEffects.INVISIBILITY, 1, dur);
+        sound(w, pos(o), SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.2f, 0.5f);
+        bar(o, "You step outside of time.", Formatting.AQUA);
+        startActive(o, w, "Out of Time", dur, (owner, world, el) -> {
+            particles(world, ParticleTypes.REVERSE_PORTAL, mid(owner), 10, 0.5, 0.1);
+            if (el % 5 == 0) {
+                for (MobEntity m : world.getEntitiesByClass(MobEntity.class, Box.of(pos(owner), 48, 24, 48), mm -> mm.getTarget() == owner)) m.setTarget(null);
+            }
+        }, () -> {
+            boolean creative = o instanceof ServerPlayerEntity sp && (sp.isCreative() || sp.isSpectator());
+            if (!wasInv && !creative) o.setInvulnerable(false);
+            double r = lerp(6, 9, p);
+            for (LivingEntity e : foesAt(o, w, pos(o), r)) {
+                hurtP(w, o, e, lerp(15, 110, p), 0.03, "Out of Time");
+                fx(e, StatusEffects.SLOWNESS, 4, ticks(2));
+                pushAway(e, pos(o), 0.7);
+            }
+            o.heal((float) (o.getMaxHealth() * 0.2));
+            ring(w, ParticleTypes.REVERSE_PORTAL, pos(o).add(0, 0.5, 0), r, 30);
+        });
+        return true;
+    }
+
+    private static boolean tsEncore(LivingEntity o, ServerWorld w, Scale s) {
+        Ability last = LAST_CAST.get(o.getUuid());
+        if (last == null || last.name().equals("Encore")) {
+            bar(o, "Nothing to repeat yet.", Formatting.RED);
+            return false;
+        }
+        boolean ok = last.cast().run(o, w, s);
+        if (ok) {
+            bar(o, "Encore: " + dispName(o, last), Formatting.AQUA);
+            particles(w, ParticleTypes.END_ROD, mid(o), 30, 0.6, 0.2);
+        }
+        return ok;
+    }
+
+    // ---- DOMAIN
+    private static boolean dmHemorrhage(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        List<LivingEntity> list = foesAt(o, w, pos(o), lerp(10, 16, p));
+        if (list.isEmpty()) {
+            bar(o, "No enemies close enough to cut.", Formatting.RED);
+            return false;
+        }
+        double flat = lerp(2, 16, p);
+        double frac = lerp(0.002, 0.008, p);
+        for (LivingEntity e : list) alert(e, o, "Hemorrhage");
+        sound(w, pos(o), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.4f, 0.6f);
+        ring(w, ParticleTypes.DAMAGE_INDICATOR, pos(o).add(0, 1, 0), lerp(10, 16, p), 40);
+        startActive(o, w, "Hemorrhage", ticks(8), (owner, world, el) -> {
+            if (el % 10 != 0) return;
+            for (LivingEntity e : list) {
+                if (!e.isAlive()) continue;
+                chipP(world, owner, e, flat, frac, "Hemorrhage");
+                particles(world, ParticleTypes.DAMAGE_INDICATOR, mid(e), 3, 0.3, 0.1);
+            }
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean dmFlash(LivingEntity o, ServerWorld w, Scale s) {
+        int dur = ticks(lerp(10, 18, s.p));
+        UUID id = o.getUuid();
+        BFLASH.put(id, new long[]{TICK + dur, 0L});
+        sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.8f, 2.0f);
+        bar(o, "Black Flash ready: land blows to build a streak.", Formatting.DARK_PURPLE);
+        startActive(o, w, "Black Flash", dur, (owner, world, el) -> {
+            if (el % 6 == 0) particles(world, ParticleTypes.SQUID_INK, mid(owner), 4, 0.5, 0.02);
+        }, () -> BFLASH.remove(id));
+        return true;
+    }
+
+    private static boolean dmVow(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int dur = ticks(lerp(10, 16, p));
+        float cost = (float) (o.getMaxHealth() * 0.25);
+        if (o.getHealth() <= cost + 4f) {
+            bar(o, "You are too wounded to swear a vow.", Formatting.RED);
+            return false;
+        }
+        o.setHealth(o.getHealth() - cost);
+        fx(o, StatusEffects.STRENGTH, lerpI(2, 5, p), dur);
+        fx(o, StatusEffects.SPEED, 2, dur);
+        fx(o, StatusEffects.HASTE, 2, dur);
+        sound(w, pos(o), SoundEvents.ENTITY_WITHER_SPAWN, 0.8f, 1.6f);
+        bar(o, "Binding Vow sworn: your cooldowns race.", Formatting.DARK_RED);
+        startActive(o, w, "Binding Vow", dur, (owner, world, el) -> {
+            long[] r = readyArr(owner.getUuid());
+            for (int i = 0; i < r.length; i++) if (r[i] > TICK) r[i]--;
+            if (el % 4 == 0) particles(world, ParticleTypes.SOUL_FIRE_FLAME, mid(owner), 4, 0.4, 0.02);
+        }, () -> fx(o, StatusEffects.WEAKNESS, 2, ticks(4)));
+        return true;
+    }
+
+    private static boolean dmReverse(LivingEntity o, ServerWorld w, Scale s) {
+        double total = lerp(0.3, 0.6, s.p);
+        clearNegatives(o);
+        fx(o, StatusEffects.REGENERATION, 2, ticks(5));
+        sound(w, pos(o), SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.2f, 1.4f);
+        startActive(o, w, "Reverse Technique", ticks(5), (owner, world, el) -> {
+            if (el % 10 != 0) return;
+            owner.heal((float) (owner.getMaxHealth() * total / 10.0));
+            particles(world, ParticleTypes.HEART, mid(owner), 3, 0.4, 0.02);
+            particles(world, ParticleTypes.SOUL, mid(owner), 6, 0.4, 0.05);
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean dmDominion(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        double r = lerp(12, 20, p);
+        int dur = ticks(lerp(3, 5, p));
+        List<LivingEntity> list = foesAt(o, w, pos(o), r);
+        if (list.isEmpty()) {
+            bar(o, "Nobody to dominate.", Formatting.RED);
+            return false;
+        }
+        for (LivingEntity e : list) {
+            boolean big = isBig(e);
+            int d = big ? dur / 2 : dur;
+            fx(e, StatusEffects.SLOWNESS, 6, d);
+            fx(e, StatusEffects.WEAKNESS, 3, d);
+            fx(e, StatusEffects.MINING_FATIGUE, 3, d);
+            fx(e, StatusEffects.GLOWING, 1, d);
+            if (!big) {
+                push(e, new Vec3d(0, -1.2, 0));
+                if (e instanceof MobEntity m) m.setTarget(null);
+            }
+            hurtP(w, o, e, lerp(5, 40, p), 0.01, "Dominion");
+        }
+        ring(w, ParticleTypes.SQUID_INK, pos(o).add(0, 0.3, 0), r, 50);
+        sound(w, pos(o), SoundEvents.ENTITY_ENDER_DRAGON_GROWL, 1.2f, 0.6f);
+        return true;
+    }
+
+    // ---- REWIND
+    private static boolean rwForesight(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        UUID id = o.getUuid();
+        int charges = lerpI(2, 5, p) + skill(o, "foresight") / 2;
+        FORESIGHT.put(id, new int[]{charges});
+        bar(o, "Foresight: the next " + charges + " blows will never land.", Formatting.LIGHT_PURPLE);
+        sound(w, pos(o), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.2f, 1.2f);
+        startActive(o, w, "Foresight", ticks(lerp(10, 16, p)), (owner, world, el) -> {
+            if (el % 8 == 0) particles(world, ParticleTypes.ENCHANT, mid(owner), 8, 0.6, 0.2);
+        }, () -> FORESIGHT.remove(id));
+        return true;
+    }
+
+    // ---- BLINK
+    private static boolean blGate(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        Vec3d a0 = pos(o);
+        Vec3d b0 = lookPoint(o, w, lerp(25, 45, p));
+        if (o.getEyePos().distanceTo(b0) < 6) {
+            bar(o, "Aim further away to open the other gate.", Formatting.RED);
+            return false;
+        }
+        Vec3d b1 = b0.add(0, 0.1, 0);
+        if (!hasRoom(w, o, b1)) {
+            b1 = b0.add(0, 1.0, 0);
+            if (!hasRoom(w, o, b1)) {
+                bar(o, "No room to open a gate there.", Formatting.RED);
+                return false;
+            }
+        }
+        final Vec3d gA = a0;
+        final Vec3d gB = b1;
+        int dur = ticks(lerp(12, 20, p) * (1.0 + 0.1 * skill(o, "portals")));
+        Map<UUID, Long> cool = new HashMap<>();
+        sound(w, gA, SoundEvents.BLOCK_END_PORTAL_SPAWN, 0.6f, 1.6f);
+        startActive(o, w, "Rift Gate", dur, (owner, world, el) -> {
+            if (el % 3 == 0) {
+                ring(world, ParticleTypes.PORTAL, gA.add(0, 1, 0), 1.0, 16);
+                ring(world, ParticleTypes.REVERSE_PORTAL, gB.add(0, 1, 0), 1.0, 16);
+            }
+            for (int k = 0; k < 2; k++) {
+                Vec3d from = k == 0 ? gA : gB;
+                Vec3d to = k == 0 ? gB : gA;
+                for (LivingEntity e : world.getEntitiesByClass(LivingEntity.class, Box.of(from.add(0, 1, 0), 2.4, 2.4, 2.4), x -> x.isAlive() && !isBig(x))) {
+                    if (TICK - cool.getOrDefault(e.getUuid(), -100L) < 40) continue;
+                    cool.put(e.getUuid(), TICK);
+                    tp(e, to);
+                    sound(world, to, SoundEvents.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.4f);
+                }
+            }
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean blScramble(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        List<LivingEntity> list = foesAt(o, w, pos(o), lerp(10, 14, p));
+        if (list.isEmpty()) {
+            bar(o, "No enemies to scramble.", Formatting.RED);
+            return false;
+        }
+        for (LivingEntity e : list) {
+            if (isBig(e)) {
+                fx(e, StatusEffects.SLOWNESS, 3, ticks(2));
+                continue;
+            }
+            particles(w, ParticleTypes.PORTAL, mid(e), 20, 0.4, 0.2);
+            for (int k = 0; k < 8; k++) {
+                double ang = ThreadLocalRandom.current().nextDouble() * Math.PI * 2;
+                double d = 4 + ThreadLocalRandom.current().nextDouble() * 8;
+                Vec3d c = pos(e).add(Math.cos(ang) * d, 0, Math.sin(ang) * d);
+                if (hasRoom(w, e, c)) {
+                    tp(e, c);
+                    break;
+                }
+            }
+            fx(e, StatusEffects.BLINDNESS, 1, ticks(1.5));
+            fx(e, StatusEffects.SLOWNESS, 3, ticks(2));
+            if (e instanceof MobEntity m) m.setTarget(null);
+            hurtP(w, o, e, lerp(5, 40, p), 0.01, "Scramble");
+        }
+        sound(w, pos(o), SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.4f, 0.5f);
+        ring(w, ParticleTypes.PORTAL, pos(o).add(0, 1, 0), lerp(10, 14, p), 40);
+        return true;
+    }
+
+    private static boolean blBanish(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int bn = skill(o, "banish");
+        if (w.getRegistryKey() == World.NETHER) {
+            bar(o, "The Nether's roof leaves nowhere to banish them.", Formatting.RED);
+            return false;
+        }
+        LivingEntity t = lookTarget(o, w, lerp(25, 40, p));
+        if (t == null) {
+            bar(o, "Look at an enemy to banish.", Formatting.RED);
+            return false;
+        }
+        if (isBig(t)) {
+            bar(o, "It is too mighty to banish.", Formatting.RED);
+            return false;
+        }
+        Vec3d origin = pos(t);
+        double top = w.getBottomY() + w.getHeight() - 6;
+        double y = Math.min(origin.y + 120, top);
+        int dur = ticks(lerp(3, 5, p) * (1.0 + 0.1 * bn));
+        boolean[] hadAi = {t instanceof MobEntity m0 && m0.isAiDisabled()};
+        t.setNoGravity(true);
+        if (t instanceof MobEntity m1) m1.setAiDisabled(true);
+        particles(w, ParticleTypes.PORTAL, mid(t), 40, 0.5, 0.3);
+        tp(t, new Vec3d(origin.x, y, origin.z));
+        t.setVelocity(Vec3d.ZERO);
+        alert(t, o, "Banish");
+        sound(w, origin, SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.4f, 0.4f);
+        startActive(o, w, "Banish", dur, (owner, world, el) -> {
+            t.setVelocity(Vec3d.ZERO);
+            if (el % 5 == 0) particles(world, ParticleTypes.PORTAL, mid(t), 6, 0.4, 0.1);
+        }, () -> {
+            t.setNoGravity(false);
+            if (t instanceof MobEntity m2 && !hadAi[0]) m2.setAiDisabled(false);
+            if (!t.isAlive()) return;
+            tp(t, origin);
+            t.setVelocity(Vec3d.ZERO);
+            hurtP(w, o, t, lerp(30, 200, p) * (1.0 + 0.12 * bn), 0.05, "Banish");
+            fx(t, StatusEffects.SLOWNESS, 3, ticks(2));
+            ring(w, ParticleTypes.EXPLOSION, origin.add(0, 0.3, 0), 3.0, 20);
+        });
+        return true;
+    }
+
+    // ---- LEECH
+    private static boolean lcShell(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        float amt = (float) Math.min(o.getMaxHealth() * 0.6, lerp(8, 70, p));
+        o.setAbsorptionAmount(Math.max(o.getAbsorptionAmount(), amt));
+        fx(o, StatusEffects.RESISTANCE, lerpI(1, 2, p), ticks(8));
+        sound(w, pos(o), SoundEvents.ENTITY_WITCH_DRINK, 1.2f, 0.6f);
+        startActive(o, w, "Sanguine Shell", ticks(8), (owner, world, el) -> {
+            if (el % 6 == 0) particles(world, ParticleTypes.DAMAGE_INDICATOR, mid(owner), 3, 0.5, 0.0);
+            if (el % 20 != 10) return;
+            for (LivingEntity e : foesAt(owner, world, pos(owner), 5.0)) {
+                chipP(world, owner, e, lerp(3, 20, p), 0.005, "Sanguine Shell");
+                owner.setAbsorptionAmount(Math.min(owner.getAbsorptionAmount() + (float) lerp(1, 8, p), amt));
+            }
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean lcMist(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        double r = lerp(5, 7, p);
+        sound(w, pos(o), SoundEvents.ENTITY_BAT_TAKEOFF, 1.2f, 0.5f);
+        startActive(o, w, "Blood Mist", ticks(lerp(7, 10, p)), (owner, world, el) -> {
+            Vec3d c = pos(owner);
+            if (el % 2 == 0) {
+                particles(world, ParticleTypes.SMOKE, c.add(0, 1, 0), 10, r * 0.4, 0.01);
+                particles(world, ParticleTypes.CRIMSON_SPORE, c.add(0, 1, 0), 8, r * 0.4, 0.01);
+            }
+            if (el % 10 != 0) return;
+            for (LivingEntity e : foesAt(owner, world, c, r)) {
+                fx(e, StatusEffects.BLINDNESS, 1, 30);
+                fx(e, StatusEffects.SLOWNESS, 2, 30);
+                if (e instanceof MobEntity m && !isBig(e)) m.setTarget(null);
+            }
+            fx(owner, StatusEffects.SPEED, 3, 30);
+            fx(owner, StatusEffects.REGENERATION, lerpI(1, 3, p), 30);
+            fx(owner, StatusEffects.INVISIBILITY, 1, 30);
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean lcRupture(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int n = 0;
+        double drunk = 0;
+        for (LivingEntity e : foes(o, w, lerp(14, 22, p))) {
+            UUID who = HIT_OWNER.get(e.getUuid());
+            Long at = HIT_TICK.get(e.getUuid());
+            if (who == null || !who.equals(o.getUuid()) || at == null || TICK - at > 240) continue;
+            double before = e.getHealth();
+            hurt(w, o, e, lerp(20, 150, p) + effMax(e) * lerp(0.06, 0.14, p), "Rupture");
+            drunk += Math.max(0, before - e.getHealth());
+            n++;
+            particles(w, ParticleTypes.DAMAGE_INDICATOR, mid(e), 20, 0.4, 0.3);
+            ring(w, ParticleTypes.CRIMSON_SPORE, pos(e).add(0, 0.8, 0), 1.5, 14);
+        }
+        if (n == 0) {
+            bar(o, "Nothing is bleeding. Hit enemies first, then rupture them.", Formatting.RED);
+            return false;
+        }
+        o.heal((float) Math.min(o.getMaxHealth() * 0.5, drunk * 0.5));
+        sound(w, pos(o), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 0.8f, 1.6f);
+        return true;
+    }
+
+    // ---- MARK
+    private static boolean mkTrap(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        Vec3d at = lookPoint(o, w, lerp(15, 30, p));
+        double flat = lerp(20, 150, p);
+        double frac = lerp(0.03, 0.08, p);
+        int rootT = ticks(lerp(2.5, 4.5, p));
+        boolean[] sprung = {false};
+        bar(o, "Trap set. Enemies cannot see it.", Formatting.GREEN);
+        startActive(o, w, "Bear Trap", ticks(30), (owner, world, el) -> {
+            if (sprung[0]) return;
+            if (el % 10 == 0) particles(world, ParticleTypes.CRIT, at.add(0, 0.1, 0), 1, 0.3, 0.0);
+            LivingEntity e = nearestFoe(owner, world, at, 1.8, new HashSet<>());
+            if (e == null) return;
+            sprung[0] = true;
+            int d = isBig(e) ? rootT / 3 : rootT;
+            fx(e, StatusEffects.SLOWNESS, 7, d);
+            fx(e, StatusEffects.WEAKNESS, 2, d);
+            MARKS.computeIfAbsent(owner.getUuid(), k -> new HashMap<>()).put(e.getUuid(), TICK + ticks(10));
+            hurtP(world, owner, e, flat, frac, "Bear Trap");
+            ring(world, ParticleTypes.CRIT, at.add(0, 0.3, 0), 2.0, 20);
+            sound(world, at, SoundEvents.BLOCK_CHAIN_BREAK, 1.5f, 0.6f);
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean mkLongShot(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int ls = skill(o, "longshot");
+        LivingEntity t = lookTarget(o, w, 110);
+        if (t == null) {
+            bar(o, "No target in sight.", Formatting.RED);
+            return false;
+        }
+        double dist = o.getEyePos().distanceTo(mid(t));
+        boolean marked = isMarked(o.getUuid(), t.getUuid());
+        double mult = (1.0 + Math.min(1.0, dist / 60.0) * 0.8) * (marked ? 1.3 : 1.0);
+        line(w, ParticleTypes.END_ROD, o.getEyePos().add(0, -0.2, 0), mid(t), 0.8);
+        hurtP(w, o, t, lerp(40, 300, p) * (1.0 + 0.15 * ls) * mult, lerp(0.04, 0.12, p) * mult, "Long Shot");
+        MARKS.computeIfAbsent(o.getUuid(), k -> new HashMap<>()).put(t.getUuid(), TICK + 100);
+        sound(w, pos(o), SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 1.5f, 0.8f);
+        sound(w, pos(t), SoundEvents.ENTITY_ARROW_HIT_PLAYER, 1.0f, 0.6f);
+        if (!t.isAlive()) {
+            readyArr(o.getUuid())[slotOf(Power.MARK, "Long Shot")] = TICK + 40;
+            bar(o, "Clean kill: Long Shot nearly ready.", Formatting.GOLD);
+        }
+        return true;
+    }
+
+    private static boolean mkBounty(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        LivingEntity best = null;
+        for (LivingEntity e : foes(o, w, lerp(30, 45, p))) if (best == null || e.getMaxHealth() > best.getMaxHealth()) best = e;
+        if (best == null) {
+            bar(o, "No bounty worth placing.", Formatting.RED);
+            return false;
+        }
+        final LivingEntity t = best;
+        int dur = ticks(lerp(10, 16, p));
+        brandTarget(o, t, 1.3 + 0.3 * p, dur);
+        MARKS.computeIfAbsent(o.getUuid(), k -> new HashMap<>()).put(t.getUuid(), TICK + dur);
+        alert(t, o, "Bounty");
+        bar(o, "A bounty is placed on " + t.getName().getString() + ".", Formatting.GOLD);
+        boolean[] paid = {false};
+        startActive(o, w, "Bounty", dur, (owner, world, el) -> {
+            if (t.isAlive()) {
+                if (el % 10 == 0) particles(world, ParticleTypes.CRIT, mid(t).add(0, t.getHeight() * 0.5 + 0.3, 0), 4, 0.2, 0.05);
+                return;
+            }
+            if (paid[0]) return;
+            paid[0] = true;
+            owner.heal((float) (owner.getMaxHealth() * 0.25));
+            long[] r = readyArr(owner.getUuid());
+            for (int i = 0; i < r.length; i++) if (r[i] > TICK) r[i] = TICK + (r[i] - TICK) / 2;
+            bar(owner, "Bounty collected!", Formatting.GOLD);
+            sound(world, pos(owner), SoundEvents.ENTITY_PLAYER_LEVELUP, 1.2f, 1.4f);
+        }, () -> { });
+        return true;
+    }
+
+    // ---- SURGE
+    private static boolean sgArc(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        Vec3d look = o.getRotationVec(1.0F);
+        int n = 0;
+        for (LivingEntity e : foes(o, w, lerp(9, 14, p))) {
+            Vec3d rel = mid(e).subtract(o.getEyePos());
+            if (rel.normalize().dotProduct(look) < 0.4) continue;
+            n++;
+            zap(w, o.getEyePos().add(0, -0.3, 0), mid(e));
+            hurtP(w, o, e, lerp(8, 70, p) * sgBoost(o), 0.02, "Arc Flash");
+            fx(e, StatusEffects.BLINDNESS, 1, ticks(2));
+            fx(e, StatusEffects.SLOWNESS, 5, ticks(lerp(1.5, 2.5, p)));
+            pushAway(e, pos(o), 0.5);
+        }
+        if (n == 0) {
+            bar(o, "No enemies in front of you.", Formatting.RED);
+            return false;
+        }
+        particles(w, ParticleTypes.END_ROD, o.getEyePos().add(look.multiply(3)), 40, 1.5, 0.2);
+        sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 0.9f, 2.0f);
+        return true;
+    }
+
+    private static boolean sgCapacitor(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        float[] last = {o.getHealth()};
+        double[] stored = {0};
+        bar(o, "Capacitor charging: damage you take is halved and stored.", Formatting.YELLOW);
+        startActive(o, w, "Capacitor", ticks(lerp(7, 10, p)), (owner, world, el) -> {
+            float drop = last[0] - owner.getHealth();
+            if (drop > 0.01f) {
+                stored[0] += drop;
+                owner.heal(drop * 0.5f);
+            }
+            last[0] = owner.getHealth();
+            if (el % 4 == 0) particles(world, ParticleTypes.ELECTRIC_SPARK, mid(owner), 6, 0.5, 0.1);
+        }, () -> {
+            double dmg = Math.min(stored[0] * 1.5 + lerp(10, 80, p) * 0.5, lerp(150, 700, p)) * sgBoost(o);
+            double r = lerp(6, 10, p);
+            for (LivingEntity e : foesAt(o, w, pos(o), r)) {
+                zap(w, mid(o), mid(e));
+                hurt(w, o, e, dmg, "Capacitor");
+                pushAway(e, pos(o), 0.9);
+            }
+            ring(w, ParticleTypes.ELECTRIC_SPARK, pos(o).add(0, 0.5, 0), r, 40);
+            sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 1.0f, 1.4f);
+        });
+        return true;
+    }
+
+    private static boolean sgLeap(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int lp = skill(o, "leap");
+        Vec3d look = o.getRotationVec(1.0F);
+        launch(o, new Vec3d(look.x * 1.4, 1.5, look.z * 1.4));
+        fx(o, StatusEffects.RESISTANCE, 5, ticks(3));
+        double flat = lerp(20, 150, p) * (1.0 + 0.15 * lp) * sgBoost(o);
+        double r = lerp(5, 8, p);
+        boolean[] landed = {false};
+        Runnable shock = () -> {
+            if (landed[0]) return;
+            landed[0] = true;
+            for (LivingEntity e : foesAt(o, w, pos(o), r)) {
+                zap(w, pos(o).add(0, 1, 0), mid(e));
+                hurt(w, o, e, flat, "Thunder Leap");
+                fx(e, StatusEffects.SLOWNESS, 4, ticks(2));
+                pushAway(e, pos(o), 1.0);
+            }
+            ring(w, ParticleTypes.ELECTRIC_SPARK, pos(o).add(0, 0.4, 0), r, 40);
+            sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 1.2f, 1.2f);
+        };
+        sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 1.2f, 1.6f);
+        startActive(o, w, "Thunder Leap", ticks(3), (owner, world, el) -> {
+            particles(world, ParticleTypes.ELECTRIC_SPARK, mid(owner), 8, 0.4, 0.1);
+            if (landed[0]) return;
+            if (el >= 4 && owner.isSneaking()) launch(owner, new Vec3d(0, -2.4, 0));
+            if (el >= 6 && owner.isOnGround()) shock.run();
+        }, shock);
         return true;
     }
 
