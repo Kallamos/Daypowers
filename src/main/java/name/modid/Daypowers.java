@@ -146,6 +146,12 @@ public class Daypowers implements ModInitializer {
             Identifier.of(MOD_ID, "trial_day"), b -> b.persistent(Codec.INT).copyOnDeath());
     public static final AttachmentType<Integer> RIPE_ATTACHMENT = AttachmentRegistry.create(
             Identifier.of(MOD_ID, "ripeness"), b -> b.persistent(Codec.INT).copyOnDeath());
+    public static final AttachmentType<String> QUICK_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "quickbar"), b -> b.persistent(Codec.STRING).copyOnDeath());
+    public static final AttachmentType<Boolean> ROT_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "combo"), b -> b.persistent(Codec.BOOL).copyOnDeath());
+    public static final AttachmentType<Boolean> GEST_OFF_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "gestures_off"), b -> b.persistent(Codec.BOOL).copyOnDeath());
     public static final AttachmentType<Integer> STREAK_ATTACHMENT = AttachmentRegistry.create(
             Identifier.of(MOD_ID, "streak"), b -> b.persistent(Codec.INT).copyOnDeath());
     public static final AttachmentType<Integer> STREAKDAY_ATTACHMENT = AttachmentRegistry.create(
@@ -280,7 +286,7 @@ public class Daypowers implements ModInitializer {
                 "You are always a little faster, and your blows arc lightning to nearby enemies."});
 
         KITS.put(Power.FIREBALL, List.of(
-                ab("Fireball", 1, 4, 26, "Hurl a fireball. A direct hit slays the one it strikes; the blast around it scorches everything nearby without harming the terrain. Later you hurl a volley. Use it again while a fireball is still flying to detonate it where it is.", Daypowers::fbPrimary),
+                ab("Fireball", 1, 8, 38, "Hurl a fireball. A direct hit slays the one it strikes; the blast around it scorches everything nearby without harming the terrain. Later you hurl a volley. Use it again while a fireball is still flying to detonate it where it is.", Daypowers::fbPrimary),
                 ab("Magma Lance", 10, 9, 18, "Drive a lance of molten fire through everything in a long straight line. It hits bosses and giants far harder than a fireball ever could.", Daypowers::fbLance),
                 ab("Flame Burst", 10, 8, 30, "Erupt in a ring of fire that scorches and hurls back everything around you.", Daypowers::fbBurst),
                 ab("Ember Mines", 25, 20, 45, "Scatter hidden mines of fire around the spot you look at. Enemies that step near one set it off, and a blast sets off every mine near it. A trap for the smart: lure, kite, and watch the chain reaction.", Daypowers::fbMines),
@@ -289,7 +295,7 @@ public class Daypowers implements ModInitializer {
                 ab("Phoenix Wings", 50, 30, 50, "REQUIRES the Wings skill. Burst into flaming wings and FLY. Longer and fiercer by day, shorter and weaker at night. You scorch everything beneath and around you, and crash down in a fiery shockwave when it ends.", Daypowers::fbWings),
                 ab("Fire Dash", 50, 12, 30, "Rocket forward as a living flame, burning everything you pass through.", Daypowers::fbDash),
                 ab("Phoenix", 75, 60, 120, "Become a phoenix: if you would die, you rise again in a burst of flame.", Daypowers::fbPhoenix),
-                ab("Supernova", 100, 90, 150, "Gather the power of a star, then release it. Weak creatures caught in the blast are obliterated, the rest are badly burned.", Daypowers::fbSupernova)));
+                ab("Supernova", 100, 110, 170, "Gather the power of a star, then release it. Weak creatures caught in the blast are obliterated, the rest are badly burned.", Daypowers::fbSupernova)));
 
         KITS.put(Power.JOHNNY, List.of(
                 ab("Summon Johnny", 1, 20, 90, "Summon Johnny, a loyal Vindicator bruiser. Use it again while he lives to call him to your side for free.", Daypowers::jPrimary),
@@ -316,16 +322,16 @@ public class Daypowers implements ModInitializer {
                 ab("World Stop", 100, 120, 180, "Stop the world for a long time. Every strike you land is stored and released as one ruinous echo.", Daypowers::tsWorldStop)));
 
         KITS.put(Power.DOMAIN, List.of(
-                ab("Domain Expansion", 1, 20, 70, "Expand a domain around you. Enemies inside cannot escape, and every one of them is cut by unavoidable slashes. At high power the slashes destroy ordinary creatures outright.", Daypowers::dmPrimary),
+                ab("Domain Expansion", 1, 35, 95, "Expand a domain around you. Enemies inside cannot escape, and every one of them is cut by unavoidable slashes. At high power the slashes destroy ordinary creatures outright.", Daypowers::dmPrimary),
                 ab("Dismantle", 10, 6, 15, "Fire a fan of invisible slashes down the line you are looking.", Daypowers::dmDismantle),
-                ab("Hemorrhage", 25, 25, 50, "Open a wound on every enemy around you. They bleed for a long while, through armor, and bosses bleed too.", Daypowers::dmHemorrhage),
-                ab("Cleave", 25, 12, 30, "A single devastating cut at the enemy you look at. It slays what it strikes.", Daypowers::dmCleave),
+                ab("Hemorrhage", 25, 30, 55, "Open a wound on every enemy around you. They bleed for a long while, through armor, and bosses bleed too.", Daypowers::dmHemorrhage),
+                ab("Cleave", 25, 14, 34, "A single devastating cut at the enemy you look at. It slays what it strikes.", Daypowers::dmCleave),
                 ab("Black Flash", 25, 22, 40, "REQUIRES the Flash skill. For a while your melee blows can land as a Black Flash, a crushing, distorted strike. Landing them in a row builds a streak and a bigger one.", Daypowers::dmFlash),
-                ab("Bladeward", 40, 25, 45, "Wrap yourself in a ring of whirling blades. Everything that comes close is cut and shoved back, enemy projectiles are sliced out of the air, and you are hardened against what gets through. A defence that bites.", Daypowers::dmBladeward),
-                ab("Binding Vow", 50, 45, 80, "Swear a vow in blood: lose a quarter of your health and for a while gain huge strength and speed, and your cooldowns tick twice as fast. You pay for it in weakness after.", Daypowers::dmVow),
-                ab("Reverse Technique", 60, 30, 60, "Turn the curse inward: heal a great share of your health over a few seconds and cleanse every ailment.", Daypowers::dmReverse),
-                ab("Dominion", 75, 35, 70, "Your presence alone brings everything around you to its knees: enemies are crushed, slowed and weakened and lose track of you. Bosses resist.", Daypowers::dmDominion),
-                ab("Executioner's Cage", 100, 60, 100, "Seal the enemy you look at, and everything near it, in a sphere of whirling blades. Nothing can leave. It is cut again and again, and finished by one enormous cut when the cage closes. Made for killing one big thing.", Daypowers::dmCage)));
+                ab("Bladeward", 40, 30, 55, "Wrap yourself in a ring of whirling blades. Everything that comes close is cut and shoved back, enemy projectiles are sliced out of the air, and you are hardened against what gets through. A defence that bites.", Daypowers::dmBladeward),
+                ab("Binding Vow", 50, 60, 100, "Swear a vow in blood: lose a quarter of your health and for a while gain huge strength and speed, and your cooldowns tick twice as fast. You pay for it in weakness after.", Daypowers::dmVow),
+                ab("Reverse Technique", 60, 40, 75, "Turn the curse inward: heal a great share of your health over a few seconds and cleanse every ailment.", Daypowers::dmReverse),
+                ab("Dominion", 75, 45, 80, "Your presence alone brings everything around you to its knees: enemies are crushed, slowed and weakened and lose track of you. Bosses resist.", Daypowers::dmDominion),
+                ab("Executioner's Cage", 100, 70, 120, "Seal the enemy you look at, and everything near it, in a sphere of whirling blades. Nothing can leave. It is cut again and again, and finished by one enormous cut when the cage closes. Made for killing one big thing.", Daypowers::dmCage)));
 
         KITS.put(Power.REWIND, List.of(
                 ab("Rewind", 1, 14, 32, "Snap back to where you were about 5 seconds ago with your health from then, healed further. A shockwave hits where you leave AND where you arrive, so rewinding through enemies punishes them twice.", Daypowers::rwRewind2),
@@ -431,7 +437,7 @@ public class Daypowers implements ModInitializer {
             "TIME BUILD - Unbroken: Time Stop survives +2 extra strikes per level before it ends.",
             "TIME BUILD - Hold: Stasis grips +1 extra enemy per level.",
             "DOMAIN BUILD - Sharpen: domain slashes deal +15% damage per level.",
-            "DOMAIN BUILD - Warden: you gain extra Strength and regeneration inside your domain per level.",
+            "DOMAIN BUILD - Warden: a little extra Strength and regeneration inside your domain every few levels.",
             "DOMAIN BUILD - Fan: Dismantle fires +1 slash and +12% damage per level.",
             "REWIND BUILD - Shockwave: Rewind's shockwave is 10% wider and 20% stronger per level.",
             "REWIND BUILD - Sanctuary: Rewind and Anchor heal you an extra 8% max health per level.",
@@ -448,7 +454,7 @@ public class Daypowers implements ModInitializer {
             "SURGE BUILD - Momentum: Surge stacks fade 12% slower and kills refund 10% more cooldown per level, which is what makes big stacks possible.",
             "FIREBALL BUILD - Tornado: Fire Tornado is 15% wider and hits 12% harder per level.",
             "TIME BUILD - Snap: Snapback hits 15% harder per level.",
-            "DOMAIN BUILD - Shrine: Domain Expansion hits 15% harder per level. At level 3 it becomes the MALEVOLENT DOMAIN: wider, longer, slashes twice as often, and it ends with a finishing cut.",
+            "DOMAIN BUILD - Shrine: Domain Expansion hits 15% harder per level. At level 3 it becomes the MALEVOLENT DOMAIN: wider, longer, slashes faster, and it ends with a finishing cut. A single domain can only ever take a limited share of a boss's health.",
             "REWIND BUILD - Replay: Replay returns 15% more of the recorded damage per level. At level 3 it echoes a second time.",
             "REWIND BUILD - Checkpoint: a planted Anchor saves you once from a killing blow (within 45s): you return to it with 30% health +10% per level. At level 3 it also shockwaves.",
             "REWIND BUILD - Tempo: Rewind and Anchor refund 6% of your other cooldowns per level.",
@@ -599,6 +605,12 @@ public class Daypowers implements ModInitializer {
                     return false;
                 }
             }
+            Entity atk0 = source.getAttacker();
+            if (atk0 != null && ALLY_TO_OWNER.containsKey(victim.getUuid())) {
+                // summons never hurt each other (or their owner's summons); only boss minions vs player summons fight
+                if (allyFriendly(atk0.getUuid(), victim.getUuid())) return false;
+                if (atk0.getUuid().equals(ALLY_TO_OWNER.get(victim.getUuid()))) return false;
+            }
             Entity attacker = source.getAttacker();
             if (attacker != null) {
                 UUID ownerId = ALLY_TO_OWNER.get(attacker.getUuid());
@@ -692,11 +704,13 @@ public class Daypowers implements ModInitializer {
             TICK++;
             guard("revive", () -> applyRevives(server));
             guard("actives", () -> tickActives(server));
+            guard("gestures", () -> tickGestures(server));
             guard("fireballs", () -> tickFireballs(server));
             guard("booms", () -> tickBooms());
             guard("bossgrace", () -> tickBossGrace(server));
             if (TICK % 2 == 0) guard("projectiles", () -> tickProjectiles(server));
             if (TICK % 2 == 0) guard("infinity", () -> tickInfinity(server));
+            guard("allysan", () -> sanitizeAllies(server));
             if (TICK % 5 == 0) guard("allies", () -> tickAllies(server));
             if (TICK % 5 == 0) guard("hud", () -> tickHud(server));
             if (TICK % 5 == 0) guard("qol", () -> tickQol(server));
@@ -833,6 +847,17 @@ public class Daypowers implements ModInitializer {
         root.then(CommandManager.literal("select").then(CommandManager.argument("ability", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> CommandSource.suggestMatching(abilityNames(ctx.getSource()), builder))
                 .executes(ctx -> selectCommand(ctx.getSource(), StringArgumentType.getString(ctx, "ability")))));
+        root.then(CommandManager.literal("quick")
+                .executes(ctx -> quickCommand(ctx.getSource(), "", ""))
+                .then(CommandManager.literal("reset").executes(ctx -> quickCommand(ctx.getSource(), "reset", "")))
+                .then(CommandManager.literal("toggle").then(CommandManager.argument("ability", StringArgumentType.greedyString())
+                        .suggests((ctx, builder) -> CommandSource.suggestMatching(abilityNames(ctx.getSource()), builder))
+                        .executes(ctx -> quickCommand(ctx.getSource(), "toggle", StringArgumentType.getString(ctx, "ability"))))));
+        root.then(CommandManager.literal("gestures").executes(ctx -> gesturesCommand(ctx.getSource())));
+        root.then(CommandManager.literal("combo").executes(ctx -> {
+            toggleCombo(ctx.getSource().getPlayerOrThrow());
+            return 1;
+        }));
         root.then(CommandManager.literal("cooldowns").executes(ctx -> cooldownsCommand(ctx.getSource())));
         root.then(CommandManager.literal("item").executes(ctx -> itemCommand(ctx.getSource())));
         root.then(CommandManager.literal("tip").executes(ctx -> {
@@ -1217,9 +1242,9 @@ public class Daypowers implements ModInitializer {
         SCALING.put("Cinder Brand", p -> f("branded foe takes x%.2f from you for %.0fs, burns %.0f/s", 1.25 + 0.35 * p, lerp(8, 14, p), lerp(5, 40, p)));
         SCALING.put("Focus Fire", p -> f("allies +Strength for %.0fs", lerp(8, 14, p)));
         SCALING.put("Out of Time", p -> f("untouchable %.1fs, return burst %.0f", lerp(2, 3.5, p), lerp(15, 110, p)));
-        SCALING.put("Hemorrhage", p -> f("%.0f + %.1f%% max HP twice a second for 8s, radius %.0f", lerp(2, 16, p), lerp(0.2, 0.8, p), lerp(10, 16, p)));
-        SCALING.put("Binding Vow", p -> f("-25%% HP, Strength %d for %.0fs, cooldowns x2 speed", lerpI(2, 5, p), lerp(10, 16, p)));
-        SCALING.put("Reverse Technique", p -> f("heals %.0f%% max HP over 5s", lerp(30, 60, p)));
+        SCALING.put("Hemorrhage", p -> f("%.0f + %.1f%% max HP twice a second for 8s, radius %.0f", lerp(2, 16, p), lerp(0.2, 0.5, p), lerp(10, 16, p)));
+        SCALING.put("Binding Vow", p -> f("-25%% HP, Strength %d for %.0fs, cooldowns x2 speed", lerpI(2, 3, p), lerp(10, 16, p)));
+        SCALING.put("Reverse Technique", p -> f("heals %.0f%% max HP over 5s", lerp(25, 45, p)));
         SCALING.put("Dominion", p -> f("radius %.0f, %.0fs", lerp(12, 20, p), lerp(3, 5, p)));
         SCALING.put("Scramble", p -> f("radius %.0f", lerp(10, 14, p)));
         SCALING.put("Sanguine Shell", p -> f("shell %.0f (max 60%% HP)", lerp(8, 70, p)));
@@ -1680,6 +1705,10 @@ public class Daypowers implements ModInitializer {
     private static boolean validFoe(LivingEntity o, Entity x) {
         if (!(x instanceof LivingEntity le) || x == o || !le.isAlive() || le.isSpectator()) return false;
         if (isAlly(o, x)) return false;
+        if (o instanceof ServerPlayerEntity) {
+            UUID xo = ALLY_TO_OWNER.get(x.getUuid());
+            if (xo != null && !BOSSES.containsKey(xo)) return false; // other players' summons are not targets either
+        }
         if (x instanceof ServerPlayerEntity sp && sp.isCreative()) return false;
         if (!(o instanceof ServerPlayerEntity)) {
             // boss casters only fight players and player-owned allies
@@ -1899,6 +1928,8 @@ public class Daypowers implements ModInitializer {
         if (sp.isSneaking()) {
             if (!sp.isOnGround()) cycleReady(sp, pw);
             else cycleSmart(sp, pw);
+        } else if (isCombo(sp)) {
+            comboCast(sp, pw);
         } else {
             activate(sp, pw);
         }
@@ -1942,10 +1973,10 @@ public class Daypowers implements ModInitializer {
         return Math.max(1, ticks(sec));
     }
 
-    private static void activate(ServerPlayerEntity pl, Power power) {
+    private static boolean activate(ServerPlayerEntity pl, Power power) {
         if (FROZEN_GLOBAL.contains(pl.getUuid())) {
             bar(pl, "You are frozen in time and cannot use your power!", Formatting.AQUA);
-            return;
+            return false;
         }
         ServerWorld w = (ServerWorld) pl.getEntityWorld();
         Scale s = scaleFor(pl);
@@ -1957,12 +1988,12 @@ public class Daypowers implements ModInitializer {
         long remaining = ready[slot] - TICK;
         if (remaining > 0) {
             bar(pl, dispName(pl, a) + " cooldown: " + fmt(remaining), Formatting.RED);
-            return;
+            return false;
         }
         String needNode = SKILL_GATED.get(a.name());
         if (needNode != null && skill(pl, needNode) < 1) {
             bar(pl, a.name() + " is locked. Buy the " + needNode + " skill (/power skills) to unlock it.", Formatting.RED);
-            return;
+            return false;
         }
         boolean ok = a.cast().run(pl, w, s);
         if (ok) {
@@ -1974,6 +2005,7 @@ public class Daypowers implements ModInitializer {
                 bar(pl, "Haste surge! " + a.name() + " is ready again.", Formatting.AQUA);
             }
         }
+        return ok;
     }
 
     private static void recall(ServerPlayerEntity pl) {
@@ -2075,22 +2107,21 @@ public class Daypowers implements ModInitializer {
             long cd = readyArr(sp.getUuid())[slot] - TICK;
 
             MutableText t = Text.literal("");
-            if (list.size() > 1) {
-                Ability pv = list.get((sel - 1 + list.size()) % list.size());
-                Ability nx = list.get((sel + 1) % list.size());
-                t.append(Text.literal(dispName(sp, pv) + " < ").formatted(isReady(sp, pw, pv) ? Formatting.DARK_GREEN : Formatting.DARK_RED));
-                t.append(Text.literal(dispName(sp, a)).formatted(Formatting.GOLD, Formatting.BOLD));
-                t.append(Text.literal(" > " + dispName(sp, nx)).formatted(isReady(sp, pw, nx) ? Formatting.DARK_GREEN : Formatting.DARK_RED));
-            } else {
-                t.append(Text.literal(dispName(sp, a)).formatted(Formatting.GOLD, Formatting.BOLD));
+            List<Ability> qb = quickAbilities(sp, pw, s);
+            boolean inBar = false;
+            for (int qi = 0; qi < qb.size(); qi++) {
+                Ability qa = qb.get(qi);
+                boolean isSel = qa == a;
+                inBar |= isSel;
+                long qcd = readyArr(sp.getUuid())[KITS.get(pw).indexOf(qa)] - TICK;
+                String lab = (qi + 1) + " " + shortName(dispName(sp, qa)) + (qcd > 0 ? " " + fmt(qcd) : "");
+                if (isSel) t.append(Text.literal("[" + lab + "] ").formatted(Formatting.GOLD, Formatting.BOLD));
+                else t.append(Text.literal(lab + " ").formatted(qcd > 0 ? Formatting.RED : Formatting.GREEN));
             }
-            t.append(Text.literal(" [" + (sel + 1) + "/" + list.size() + "]").formatted(Formatting.GRAY));
-            t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
-            if (cd > 0) {
-                t.append(Text.literal("Cooldown " + fmt(cd)).formatted(Formatting.RED));
-            } else {
-                t.append(Text.literal("READY").formatted(Formatting.GREEN));
+            if (!inBar) {
+                t.append(Text.literal("[" + shortName(dispName(sp, a)) + (cd > 0 ? " " + fmt(cd) : "") + "] ").formatted(Formatting.GOLD, Formatting.BOLD));
             }
+            if (isCombo(sp)) t.append(Text.literal("COMBO").formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD));
             if (pw == Power.GRAVITY) {
                 int en = (int) Math.round(INF_ENERGY.getOrDefault(sp.getUuid(), 100.0));
                 t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
@@ -2415,7 +2446,11 @@ public class Daypowers implements ModInitializer {
                 startActive(owner, w, "Firestorm", nuke >= 4 ? 60 : 40, (ow, wd, el) -> {
                     if (el % 10 != 0) return;
                     for (LivingEntity t2 : foesAt(ow, wd, cc, rad)) {
-                        hurtP(wd, ow, t2, lerp(5, 30, pOf(ow, wd)), 0.015, "Firestorm");
+                        if (isTough(t2)) {
+                            hurt(wd, ow, t2, lerp(5, 30, pOf(ow, wd)) + 0.004 * effMax(t2), "Firestorm");
+                        } else {
+                            hurtP(wd, ow, t2, lerp(5, 30, pOf(ow, wd)), 0.015, "Firestorm");
+                        }
                         t2.setOnFireFor(3);
                     }
                     wd.spawnParticles(ParticleTypes.FLAME, cc.x, cc.y + 0.5, cc.z, 40, rad * 0.4, 0.3, rad * 0.4, 0.02);
@@ -2424,6 +2459,17 @@ public class Daypowers implements ModInitializer {
             for (LivingEntity t : foesAt(owner, w, c, radius)) {
                 if (nuke >= 3 && purge(w, owner, t, 30.0 * nuke, "Nuke")) continue;
                 double d = mid(t).distanceTo(c);
+                if (isTough(t)) {
+                    // bosses and giants: no cap. Only a dead-on, close-range hit with a maxed Nuke can one-shot; edge blasts are modest.
+                    double f2 = Math.max(0.15, 1.0 - d / radius);
+                    double burn2 = t.isOnFire() ? 1.25 : 1.0;
+                    double want = d <= 2.2
+                            ? lerp(30, 150, p) + lerp(0.12, 0.40, p) * (1.0 + 0.3 * nuke) * effMax(t)
+                            : lerp(14, 90, p) * f2 * nm * burn2 + lerp(0.02, 0.08, p) * f2 * nm * burn2 * effMax(t);
+                    hurt(w, owner, t, want, "Fireball Blast");
+                    if (t.isAlive()) t.setOnFireFor(5 + skill(owner, "cinder"));
+                    continue;
+                }
                 if (d <= 2.2) {
                     execute(w, owner, t, "Fireball");
                 } else {
@@ -2569,7 +2615,11 @@ public class Daypowers implements ModInitializer {
                 for (LivingEntity e : foes(owner, world, radius)) {
                     double f = Math.max(0.4, 1.0 - e.distanceTo(owner) / radius);
                     if (f > 0.5 && purge(world, owner, e, 60, "Supernova")) continue;
-                    hurtP(world, owner, e, 120 * f, 0.5 * f, "Supernova");
+                    if (isTough(e)) {
+                        hurt(world, owner, e, 120 * f + 0.35 * f * effMax(e), "Supernova");
+                    } else {
+                        hurtP(world, owner, e, 120 * f, 0.5 * f, "Supernova");
+                    }
                     if (e.isAlive()) {
                         e.setOnFireFor(10);
                         pushAway(e, pos(owner), 1.5);
@@ -3277,7 +3327,7 @@ public class Daypowers implements ModInitializer {
         UUID id = o.getUuid();
         Vec3d center = pos(o);
         // at high power ordinary creatures inside are destroyed by the slashes
-        final double purgeHp = p >= 0.7 ? (cleaveEnd ? 90.0 : 40.0) : 0.0;
+        final double purgeHp = p >= 0.7 ? (cleaveEnd ? 60.0 : 30.0) : 0.0;
 
         // Domain clash: the bigger domain survives, equal domains both collapse
         for (UUID other : new ArrayList<>(DOM_CENTER.keySet())) {
@@ -3300,9 +3350,9 @@ public class Daypowers implements ModInitializer {
             }
         }
 
-        int regen = lerpI(1, 3, p) + skill(o, "warden") / 2;
-        int speed = lerpI(1, 3, p);
-        int str = lerpI(1, 3, p) + skill(o, "warden");
+        int regen = lerpI(1, 2, p) + skill(o, "warden") / 3;
+        int speed = lerpI(1, 2, p);
+        int str = lerpI(1, 2, p) + skill(o, "warden") / 2;
         final double sharp = 1.0 + 0.15 * skill(o, "sharpen");
         Set<UUID> locked = new HashSet<>();
         for (LivingEntity e : foes(o, w, r)) {
@@ -3314,7 +3364,7 @@ public class Daypowers implements ModInitializer {
         DOM_LABEL.put(id, label);
         sound(w, center, SoundEvents.ENTITY_WARDEN_EMERGE, 1.5f, 0.8f);
 
-        final int interval = label.startsWith("Malevolent") ? 5 : 10;
+        final int interval = label.startsWith("Malevolent") ? 10 : 15;
         startActive(o, w, label, dur, (owner, world, el) -> {
             Vec3d c = center;
             if (el % 4 == 0) domainParticles(world, c, r);
@@ -3338,7 +3388,9 @@ public class Daypowers implements ModInitializer {
                         world.spawnParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY() + 1, e.getZ(), 2, 0.3, 0.3, 0.3, 0.0);
                         continue;
                     }
-                    chipP(world, owner, e, flat * sharp, frac * sharp, label);
+                    // bosses and giants feel the slashes at a fifth of the percent-health rate; everything else takes full damage
+                    double want = flat * sharp + frac * sharp * effMax(e) * (isTough(e) ? 0.2 : 1.0);
+                    if (want > 0.5) chip(world, owner, e, want, label);
                     foeFx(owner, e, StatusEffects.DARKNESS, 1, 40, label);
                     fx(e, StatusEffects.SLOWNESS, 2, 25);
                     world.spawnParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY() + 1, e.getZ(), 1, 0.3, 0.3, 0.3, 0.0);
@@ -3352,7 +3404,13 @@ public class Daypowers implements ModInitializer {
             }
 
             if (el == dur - 1 && cleaveEnd) {
-                for (LivingEntity e : foesAt(owner, world, c, r)) execute(world, owner, e, label);
+                for (LivingEntity e : foesAt(owner, world, c, r)) {
+                    if (isTough(e)) {
+                        chip(world, owner, e, lerp(30, 150, p) + 0.10 * effMax(e), label);
+                    } else {
+                        execute(world, owner, e, label);
+                    }
+                }
                 world.spawnParticles(ParticleTypes.SONIC_BOOM, c.x, c.y + 1.0, c.z, 1, 0, 0, 0, 0);
                 sound(world, c, SoundEvents.ENTITY_WARDEN_SONIC_BOOM, 1.5f, 0.8f);
             }
@@ -3382,11 +3440,11 @@ public class Daypowers implements ModInitializer {
         int sh = skill(o, "shrine");
         double mul = 1.0 + 0.15 * sh;
         if (sh >= 3) {
-            return startDomain(o, w, s, lerp(8, 30, p) * 1.45, ticks(lerp(5, 13, p) * 1.3),
-                    lerp(4, 14, p) * mul * 1.6, lerp(0.01, 0.03, p) * mul * 1.6, true, "Malevolent Domain");
+            return startDomain(o, w, s, lerp(8, 26, p) * 1.2, ticks(lerp(5, 12, p) * 1.15),
+                    lerp(4, 14, p) * mul * 1.4, lerp(0.008, 0.02, p) * mul * 1.4, true, "Malevolent Domain");
         }
-        return startDomain(o, w, s, lerp(8, 30, p), ticks(lerp(5, 13, p)),
-                lerp(4, 14, p) * mul, lerp(0.01, 0.03, p) * mul, false, "Domain Expansion");
+        return startDomain(o, w, s, lerp(8, 26, p), ticks(lerp(5, 12, p)),
+                lerp(4, 14, p) * mul, lerp(0.008, 0.02, p) * mul, false, "Domain Expansion");
     }
 
     private static boolean dmMalevolent(LivingEntity o, ServerWorld w, Scale s) {
@@ -6370,20 +6428,208 @@ public class Daypowers implements ModInitializer {
 
     private static void cycleSmart(ServerPlayerEntity pl, Power power) {
         if (MENU_HINTED.add(pl.getUuid())) {
-            pl.sendMessage(click(Text.literal("Tip: you can also pick abilities from a menu. [Open menu]").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), "/power menu"), false);
+            pl.sendMessage(click(Text.literal("Tip: sneak + right-click cycles your QUICK BAR. Look down = COMBO mode (right-click fires whatever is ready), look up = whole ability list. [Edit quick bar]").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), "/power menu"), false);
         }
         Scale s = scaleFor(pl);
+        float pitch = pl.getPitch();
+        if (pitch > 60f) {
+            toggleCombo(pl);
+            return;
+        }
         List<Ability> list = unlocked(power, s);
         int cur = Math.min(SELECTED.getOrDefault(pl.getUuid(), 0), list.size() - 1);
-        Integer last = LAST_SEL.get(pl.getUuid());
         int next;
-        float pitch = pl.getPitch();
-        if (pitch < -60f && last != null && last < list.size()) next = last;
-        else if (pitch > 60f) next = (cur - 1 + list.size()) % list.size();
-        else next = (cur + 1) % list.size();
+        if (pitch < -60f) {
+            next = (cur + 1) % list.size();
+        } else {
+            List<Ability> qb = quickAbilities(pl, power, s);
+            if (qb.isEmpty()) {
+                next = (cur + 1) % list.size();
+            } else {
+                int qi = qb.indexOf(list.get(cur));
+                next = list.indexOf(qb.get((qi + 1) % qb.size()));
+            }
+        }
         LAST_SEL.put(pl.getUuid(), cur);
         SELECTED.put(pl.getUuid(), next);
         announceSelection(pl, list, next);
+    }
+
+    // ---------------------------------------------------------- quick bar and combo mode
+    private static final int QUICK_MAX = 5;
+    private static final Map<UUID, List<String>> QUICK = new HashMap<>();
+    private static final Set<UUID> COMBO_MODE = new HashSet<>();
+    private static final Map<UUID, Integer> COMBO_POS = new HashMap<>();
+
+    private static List<String> quickOf(ServerPlayerEntity pl) {
+        List<String> q = QUICK.get(pl.getUuid());
+        if (q != null) return q;
+        q = new ArrayList<>();
+        String raw = pl.getAttached(QUICK_ATTACHMENT);
+        if (raw != null && !raw.isEmpty()) {
+            for (String n : raw.split("\\|")) if (!n.isBlank()) q.add(n);
+        }
+        if (Boolean.TRUE.equals(pl.getAttached(ROT_ATTACHMENT))) COMBO_MODE.add(pl.getUuid());
+        QUICK.put(pl.getUuid(), q);
+        return q;
+    }
+
+    private static void saveQuick(ServerPlayerEntity pl) {
+        pl.setAttached(QUICK_ATTACHMENT, String.join("|", quickOf(pl)));
+    }
+
+    private static boolean isCombo(ServerPlayerEntity pl) {
+        quickOf(pl);
+        return COMBO_MODE.contains(pl.getUuid());
+    }
+
+    private static boolean usable(ServerPlayerEntity pl, Ability a) {
+        String g = SKILL_GATED.get(a.name());
+        return g == null || skill(pl, g) >= 1;
+    }
+
+    /** Your loadout. Until you edit it, it is simply the first five abilities you can use. */
+    private static List<Ability> quickAbilities(ServerPlayerEntity pl, Power pw, Scale s) {
+        List<Ability> un = unlocked(pw, s);
+        List<Ability> out = new ArrayList<>();
+        for (String n : quickOf(pl)) {
+            for (Ability a : un) {
+                if (a.name().equals(n)) {
+                    out.add(a);
+                    break;
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            for (Ability a : un) {
+                if (out.size() >= QUICK_MAX) break;
+                if (a.name().equals("Dismiss") || !usable(pl, a)) continue;
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
+    private static int quickIndex(ServerPlayerEntity pl, Power pw, Ability a) {
+        return quickAbilities(pl, pw, scaleFor(pl)).indexOf(a);
+    }
+
+    private static String shortName(String n) {
+        return n.length() <= 10 ? n : n.substring(0, 10);
+    }
+
+    private static void toggleCombo(ServerPlayerEntity pl) {
+        quickOf(pl);
+        boolean on = !COMBO_MODE.contains(pl.getUuid());
+        if (on) COMBO_MODE.add(pl.getUuid());
+        else COMBO_MODE.remove(pl.getUuid());
+        pl.setAttached(ROT_ATTACHMENT, on);
+        bar(pl, on ? "COMBO mode ON: right-click fires the next READY ability from your quick bar."
+                : "COMBO mode OFF: right-click fires the selected ability.", on ? Formatting.LIGHT_PURPLE : Formatting.GRAY);
+        sound((ServerWorld) pl.getEntityWorld(), pos(pl), SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 0.6f, on ? 1.6f : 0.8f);
+    }
+
+    private static void comboCast(ServerPlayerEntity pl, Power pw) {
+        UUID id = pl.getUuid();
+        Scale s = scaleFor(pl);
+        List<Ability> qb = quickAbilities(pl, pw, s);
+        if (qb.isEmpty() || FROZEN_GLOBAL.contains(id)) {
+            activate(pl, pw);
+            return;
+        }
+        List<Ability> un = unlocked(pw, s);
+        long[] rd = readyArr(id);
+        int start = COMBO_POS.getOrDefault(id, -1);
+        if (start < -1) start = -1;
+        boolean tried = false;
+        for (int step = 1; step <= qb.size(); step++) {
+            int qi = (start + step) % qb.size();
+            Ability a = qb.get(qi);
+            if (rd[KITS.get(pw).indexOf(a)] > TICK || !usable(pl, a)) continue;
+            tried = true;
+            SELECTED.put(id, un.indexOf(a));
+            if (activate(pl, pw)) {
+                COMBO_POS.put(id, qi);
+                return;
+            }
+        }
+        if (!tried) bar(pl, "Combo: nothing is ready yet.", Formatting.GRAY);
+    }
+
+    private static void toggleQuick(ServerPlayerEntity pl, String name) {
+        Power pw = getPower(pl);
+        if (pw == null) return;
+        List<String> q = quickOf(pl);
+        q.removeIf(n -> KITS.get(pw).stream().noneMatch(a -> a.name().equals(n)));
+        if (q.isEmpty()) for (Ability a : quickAbilities(pl, pw, scaleFor(pl))) q.add(a.name());
+        if (!q.remove(name)) {
+            if (q.size() >= QUICK_MAX) {
+                pl.sendMessage(Text.literal("Your quick bar is full (" + QUICK_MAX + "). Remove one first.").formatted(Formatting.RED), false);
+                return;
+            }
+            q.add(name);
+        }
+        saveQuick(pl);
+    }
+
+    private static int quickCommand(ServerCommandSource src, String mode, String arg) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) return 0;
+        Scale s = scaleFor(p);
+        if (mode.equals("reset")) {
+            quickOf(p).clear();
+            saveQuick(p);
+        } else if (mode.equals("toggle")) {
+            String lq = arg.trim().toLowerCase(Locale.ROOT);
+            String found = null;
+            for (Ability a : unlocked(pw, s)) {
+                if (a.name().toLowerCase(Locale.ROOT).equals(lq) || dispName(p, a).toLowerCase(Locale.ROOT).equals(lq)) found = a.name();
+            }
+            if (found == null) {
+                for (Ability a : unlocked(pw, s)) if (found == null && a.name().toLowerCase(Locale.ROOT).startsWith(lq)) found = a.name();
+            }
+            if (found == null) {
+                src.sendError(Text.literal("No such ability. Options: " + String.join(", ", abilityNames(src))));
+                return 0;
+            }
+            toggleQuick(p, found);
+        }
+        List<Ability> qb = quickAbilities(p, pw, s);
+        p.sendMessage(Text.literal("=== Quick bar ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        long[] rd = readyArr(p.getUuid());
+        for (int i = 0; i < qb.size(); i++) {
+            long cd = rd[KITS.get(pw).indexOf(qb.get(i))] - TICK;
+            p.sendMessage(click(Text.literal((i + 1) + ". " + dispName(p, qb.get(i)) + "  ").formatted(Formatting.AQUA), "/power select " + qb.get(i).name())
+                    .append(cd > 0 ? Text.literal(fmt(cd)).formatted(Formatting.RED) : Text.literal("READY").formatted(Formatting.GREEN)), false);
+        }
+        p.sendMessage(click(Text.literal("[Edit in menu: right-click an ability to add or remove it]").formatted(Formatting.YELLOW), "/power menu"), false);
+        p.sendMessage(click(Text.literal("[Combo mode: " + (isCombo(p) ? "ON" : "OFF") + " - click to toggle]").formatted(Formatting.LIGHT_PURPLE), "/power combo"), false);
+        p.sendMessage(Text.literal("Sneak + right-click: next quick slot. Look down + sneak + right-click: combo mode. Look up: whole list.").formatted(Formatting.GRAY), false);
+        return 1;
+    }
+
+    /** Summons are never enemies of each other. Only a boss's minions and a player's summons are hostile to one another. */
+    private static boolean allyFriendly(UUID a, UUID b) {
+        UUID oa = ALLY_TO_OWNER.get(a);
+        UUID ob = ALLY_TO_OWNER.get(b);
+        if (oa == null || ob == null) return false;
+        return BOSSES.containsKey(oa) == BOSSES.containsKey(ob);
+    }
+
+    private static void sanitizeAllies(MinecraftServer server) {
+        if (ALLY_TO_OWNER.isEmpty()) return;
+        for (UUID id : new ArrayList<>(ALLY_TO_OWNER.keySet())) {
+            Entity e = findEntity(server, id);
+            if (!(e instanceof MobEntity m) || !m.isAlive()) continue;
+            LivingEntity tg = m.getTarget();
+            if (tg == null) continue;
+            if (tg.getUuid().equals(ALLY_TO_OWNER.get(id)) || allyFriendly(id, tg.getUuid())) {
+                m.setTarget(null);
+                m.setAttacker(null);
+                if (m instanceof net.minecraft.entity.Angerable ang) ang.stopAnger();
+            }
+        }
     }
 
     private static List<String> abilityNames(ServerCommandSource src) {
@@ -6463,11 +6709,11 @@ public class Daypowers implements ModInitializer {
             "Major skills like Volatile and Pack unlock once you have earned 10 skill points in total; the skill menu shows each lock.",
             "Caves are never safe: boss mobs can appear underground in the daytime too.",
             "/power (or /power menu) opens a clickable ability menu. Click an ability to select it. Out of combat, that is the easiest way to switch.",
-            "Your action bar shows the previous and next ability next to the selected one: green means ready, red means cooling down.",
+            "Your action bar shows your QUICK BAR: green is ready, red is cooling down, gold [brackets] is selected. Edit it with right-click in /power menu.",
             "A boss with a silly title gets a bonus to match it. The Third has more health, Esq. more armour, the Snackable drops goodies.",
             "Rumour says the castle's courtyard hides small rooms behind walls that look a little... cracked.",
-            "Sneak + use cycles abilities. Look down to go back, look up to swap to your last one, or sneak + use while in the air to jump to the next READY ability.",
-            "/power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
+            "Sneak + use cycles your quick bar. Look down while sneak-using to toggle COMBO mode (right-click fires the next ready ability, anime style), look up for the whole list, or sneak + use in the air for the next READY ability.",
+            "Gestures: with your trigger item in hand, flick left+right for ability 2, up+down for 3, down+sneak for 4, up+sneak for 5, jump+left for 6... /power gestures lists them all. /power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
             "Boss abilities show a warning and a particle ring about 1.5 seconds before they land. Move!",
             "A totem pop gives you 3 seconds of safety from boss powers: use them to heal and re-totem.",
             "Armor and the Ward skill both reduce power damage. Netherite blunts boss magic a lot.",
@@ -8168,7 +8414,8 @@ public class Daypowers implements ModInitializer {
             }
             if (el % 4 == 0) {
                 for (LivingEntity e : foesAt(owner, world, c, r)) {
-                    chipP(world, owner, e, flat, frac, "Executioner's Cage");
+                    double wantC = flat + frac * effMax(e) * (isTough(e) ? 0.3 : 1.0);
+                    if (wantC > 0.5) chip(world, owner, e, wantC, "Executioner's Cage");
                     fx(e, StatusEffects.SLOWNESS, 3, 25);
                     world.spawnParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY() + 1, e.getZ(), 1, 0.3, 0.3, 0.3, 0.0);
                 }
@@ -8177,8 +8424,12 @@ public class Daypowers implements ModInitializer {
         }, () -> {
             if (!o.isAlive()) return;
             for (LivingEntity e : foesAt(o, w, c, r + 1.0)) {
-                if (purge(w, o, e, 90, "Executioner's Cage")) continue;
-                hurtP(w, o, e, lerp(40, 200, p) * sharp, 0.14, "Executioner's Cage");
+                if (purge(w, o, e, 60, "Executioner's Cage")) continue;
+                if (isTough(e)) {
+                    hurt(w, o, e, lerp(40, 200, p) * sharp + 0.07 * effMax(e), "Executioner's Cage");
+                } else {
+                    hurtP(w, o, e, lerp(40, 200, p) * sharp, 0.14, "Executioner's Cage");
+                }
             }
             w.spawnParticles(ParticleTypes.SONIC_BOOM, c.x, c.y + 1.2, c.z, 1, 0, 0, 0, 0);
             ring(w, ParticleTypes.SWEEP_ATTACK, c.add(0, 1.2, 0), r, 30);
@@ -9185,7 +9436,7 @@ public class Daypowers implements ModInitializer {
         int dur = ticks(lerp(7, 11, p));
         double flat = lerp(6, 40, p);
         double frac = lerp(0.005, 0.02, p);
-        fx(o, StatusEffects.RESISTANCE, lerpI(1, 3, p), dur);
+        fx(o, StatusEffects.RESISTANCE, lerpI(1, 2, p), dur);
         sound(w, pos(o), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.2f, 1.3f);
         startActive(o, w, "Bladeward", dur, (owner, world, el) -> {
             Vec3d c = pos(owner).add(0, 1.0, 0);
@@ -9499,7 +9750,7 @@ public class Daypowers implements ModInitializer {
             return false;
         }
         double flat = lerp(2, 16, p);
-        double frac = lerp(0.002, 0.008, p);
+        double frac = lerp(0.002, 0.005, p);
         for (LivingEntity e : list) alert(e, o, "Hemorrhage");
         sound(w, pos(o), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.4f, 0.6f);
         ring(w, ParticleTypes.DAMAGE_INDICATOR, pos(o).add(0, 1, 0), lerp(10, 16, p), 40);
@@ -9535,7 +9786,7 @@ public class Daypowers implements ModInitializer {
             return false;
         }
         o.setHealth(o.getHealth() - cost);
-        fx(o, StatusEffects.STRENGTH, lerpI(2, 5, p), dur);
+        fx(o, StatusEffects.STRENGTH, lerpI(2, 3, p), dur);
         fx(o, StatusEffects.SPEED, 2, dur);
         fx(o, StatusEffects.HASTE, 2, dur);
         sound(w, pos(o), SoundEvents.ENTITY_WITHER_SPAWN, 0.8f, 1.6f);
@@ -9549,7 +9800,7 @@ public class Daypowers implements ModInitializer {
     }
 
     private static boolean dmReverse(LivingEntity o, ServerWorld w, Scale s) {
-        double total = lerp(0.3, 0.6, s.p);
+        double total = lerp(0.25, 0.45, s.p);
         clearNegatives(o);
         fx(o, StatusEffects.REGENERATION, 2, ticks(5));
         sound(w, pos(o), SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.2f, 1.4f);
@@ -9947,6 +10198,131 @@ public class Daypowers implements ModInitializer {
         return true;
     }
 
+    private static boolean isTough(LivingEntity e) {
+        return !(e instanceof PlayerEntity) && (isBig(e) || e.getMaxHealth() > 100f);
+    }
+
+    // ---------------------------------------------------------- gesture selection
+    private static final class GState {
+        final float[] yaws = new float[4];
+        final float[] pitches = new float[4];
+        boolean wasSneak;
+        boolean wasGround;
+        double prevY;
+        long lockUntil;
+        int lastEv = -1;
+        long lastEvTick;
+    }
+
+    private static final Map<UUID, GState> GEST = new HashMap<>();
+    private static final int E_L = 0, E_R = 1, E_U = 2, E_D = 3, E_S = 4, E_J = 5;
+    private static final String[] E_NAME = {"look left", "look right", "look up", "look down", "sneak", "jump"};
+    private static final int[][] GESTURE_PAIRS = {
+            {E_L, E_L, 1}, {E_R, E_R, 1},
+            {E_L, E_R, 2}, {E_R, E_L, 2},
+            {E_U, E_D, 3}, {E_D, E_U, 3},
+            {E_D, E_S, 4}, {E_S, E_D, 4},
+            {E_U, E_S, 5}, {E_S, E_U, 5},
+            {E_J, E_L, 6}, {E_L, E_J, 6},
+            {E_J, E_R, 7}, {E_R, E_J, 7},
+            {E_J, E_U, 8}, {E_U, E_J, 8},
+            {E_J, E_D, 9}, {E_D, E_J, 9},
+            {E_J, E_S, 10}, {E_S, E_J, 10}};
+
+    private static void tickGestures(MinecraftServer server) {
+        for (ServerPlayerEntity sp : server.getPlayerManager().getPlayerList()) {
+            Power pw = getPower(sp);
+            UUID id = sp.getUuid();
+            if (pw == null || !sp.isAlive() || Boolean.TRUE.equals(sp.getAttached(GEST_OFF_ATTACHMENT))
+                    || (!sp.getMainHandStack().isOf(pw.item) && !sp.getOffHandStack().isOf(pw.item))) {
+                GEST.remove(id);
+                continue;
+            }
+            GState g = GEST.get(id);
+            float yaw = sp.getYaw();
+            float pitch = sp.getPitch();
+            if (g == null) {
+                g = new GState();
+                Arrays.fill(g.yaws, yaw);
+                Arrays.fill(g.pitches, pitch);
+                g.wasSneak = sp.isSneaking();
+                g.wasGround = sp.isOnGround();
+                g.prevY = sp.getY();
+                GEST.put(id, g);
+                continue;
+            }
+            int slot = (int) (TICK % 4);
+            float oldYaw = g.yaws[(slot + 1) % 4];
+            float oldPitch = g.pitches[(slot + 1) % 4];
+            g.yaws[slot] = yaw;
+            g.pitches[slot] = pitch;
+            float dy = net.minecraft.util.math.MathHelper.wrapDegrees(yaw - oldYaw);
+            float dp = pitch - oldPitch;
+            int ev = -1;
+            if (TICK >= g.lockUntil) {
+                if (Math.abs(dy) >= 50f && Math.abs(dy) > Math.abs(dp) * 1.5f) ev = dy < 0 ? E_L : E_R;
+                else if (Math.abs(dp) >= 30f && Math.abs(dp) > Math.abs(dy) * 1.5f) ev = dp < 0 ? E_U : E_D;
+            }
+            if (ev >= 0) {
+                g.lockUntil = TICK + 3;
+                Arrays.fill(g.yaws, yaw);
+                Arrays.fill(g.pitches, pitch);
+            }
+            boolean sneak = sp.isSneaking();
+            if (ev < 0 && sneak && !g.wasSneak) ev = E_S;
+            g.wasSneak = sneak;
+            boolean ground = sp.isOnGround();
+            if (ev < 0 && g.wasGround && !ground && sp.getY() > g.prevY + 0.05) ev = E_J;
+            g.wasGround = ground;
+            g.prevY = sp.getY();
+            if (ev >= 0) gestureEvent(sp, pw, g, ev);
+        }
+    }
+
+    private static void gestureEvent(ServerPlayerEntity sp, Power pw, GState g, int ev) {
+        if (g.lastEv >= 0 && TICK - g.lastEvTick <= 14) {
+            for (int[] gp : GESTURE_PAIRS) {
+                if (gp[0] == g.lastEv && gp[1] == ev) {
+                    String label = E_NAME[g.lastEv] + " + " + E_NAME[ev];
+                    g.lastEv = -1;
+                    selectByNumber(sp, pw, gp[2], label);
+                    return;
+                }
+            }
+        }
+        g.lastEv = ev;
+        g.lastEvTick = TICK;
+    }
+
+    private static void selectByNumber(ServerPlayerEntity sp, Power pw, int n, String label) {
+        List<Ability> list = unlocked(pw, scaleFor(sp));
+        if (n > list.size()) {
+            bar(sp, "(" + label + ") Ability " + n + " is not unlocked yet.", Formatting.GRAY);
+            return;
+        }
+        int cur = Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), list.size() - 1);
+        if (cur != n - 1) LAST_SEL.put(sp.getUuid(), cur);
+        SELECTED.put(sp.getUuid(), n - 1);
+        sound((ServerWorld) sp.getEntityWorld(), pos(sp), SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 0.5f, 1.0f + 0.08f * n);
+        announceSelection(sp, list, n - 1);
+    }
+
+    private static int gesturesCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        boolean off = Boolean.TRUE.equals(p.getAttached(GEST_OFF_ATTACHMENT));
+        p.setAttached(GEST_OFF_ATTACHMENT, !off);
+        p.sendMessage(Text.literal("Gesture selection is now " + (off ? "ON" : "OFF") + ". (Run /power gestures again to flip it.)")
+                .formatted(off ? Formatting.GREEN : Formatting.RED), false);
+        if (off) {
+            p.sendMessage(Text.literal("Hold your trigger item and do two quick moves within about half a second. A 'look' is a sharp flick of the camera.").formatted(Formatting.GRAY), false);
+            String[] rows = {"1: left+left or right+right", "2: left+right (either order)", "3: up+down (either order)", "4: down + sneak",
+                    "5: up + sneak", "6: jump + left", "7: jump + right", "8: jump + up", "9: jump + down", "10: jump + sneak"};
+            for (String r : rows) p.sendMessage(Text.literal("  Ability " + r).formatted(Formatting.AQUA), false);
+            p.sendMessage(Text.literal("Numbers match the ability menu. Moves may be done in either order for the jump and sneak ones.").formatted(Formatting.GRAY), false);
+        }
+        return 1;
+    }
+
     // ---------------------------------------------------------- menu for switching abilities
     private static List<String> wrapText(String s, int width) {
         List<String> out = new ArrayList<>();
@@ -9993,9 +10369,11 @@ public class Daypowers implements ModInitializer {
         help.set(DataComponentTypes.LORE, new LoreComponent(List.of(
                 plain("Click one to select it.", Formatting.GRAY),
                 plain("Gold star = selected, red = cooling down.", Formatting.GRAY),
-                plain("In combat: sneak + right-click for next,", Formatting.DARK_GRAY),
-                plain("look down for previous, look up for last,", Formatting.DARK_GRAY),
-                plain("or sneak + use in mid-air for the next ready one.", Formatting.DARK_GRAY))));
+                plain("RIGHT-click: add/remove from your quick bar (max 5).", Formatting.AQUA),
+                plain("In combat: sneak + right-click = next quick slot,", Formatting.DARK_GRAY),
+                plain("look down = COMBO mode (fires what is ready),", Formatting.DARK_GRAY),
+                plain("look up = whole list, mid-air = next ready one.", Formatting.DARK_GRAY),
+                plain("GESTURES: two quick flicks/jumps jump to ability 1-10 (/power gestures).", Formatting.LIGHT_PURPLE))));
         inv.setStack(4, help);
         for (int i = 0; i < list.size() && i < 18; i++) {
             Ability a = list.get(i);
@@ -10004,10 +10382,11 @@ public class Daypowers implements ModInitializer {
             if (i == cur) it = new ItemStack(Items.NETHER_STAR);
             else if (cd > 0) it = new ItemStack(Items.RED_STAINED_GLASS_PANE);
             else it = new ItemStack(pw.item);
-            it.set(DataComponentTypes.CUSTOM_NAME, plain((i + 1) + ". " + dispName(p, a), i == cur ? Formatting.GOLD : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
+            it.set(DataComponentTypes.CUSTOM_NAME, plain((i + 1) + ". " + (quickIndex(p, pw, a) >= 0 ? "[Q" + (quickIndex(p, pw, a) + 1) + "] " : "") + dispName(p, a), i == cur ? Formatting.GOLD : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
             List<Text> lore = new ArrayList<>();
             lore.add(plain(i == cur ? "SELECTED" : (cd > 0 ? "Cooldown " + fmt(cd) : "READY"), i == cur ? Formatting.YELLOW : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
             for (String line : wrapText(a.desc(), 34)) lore.add(plain(line, Formatting.GRAY));
+            lore.add(plain("Right-click: quick bar on/off", Formatting.DARK_AQUA));
             it.set(DataComponentTypes.LORE, new LoreComponent(lore));
             inv.setStack(9 + i, it);
         }
@@ -10023,6 +10402,12 @@ public class Daypowers implements ModInitializer {
                             if (pp == null) return;
                             List<Ability> l2 = unlocked(pp, scaleFor(sp));
                             if (idx >= l2.size()) return;
+                            if (button == 1) {
+                                toggleQuick(sp, l2.get(idx).name());
+                                sp.closeHandledScreen();
+                                sp.sendMessage(click(Text.literal("Quick bar updated. [Show it]").formatted(Formatting.GOLD), "/power quick"), false);
+                                return;
+                            }
                             LAST_SEL.put(sp.getUuid(), Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), l2.size() - 1));
                             SELECTED.put(sp.getUuid(), idx);
                             sp.closeHandledScreen();
