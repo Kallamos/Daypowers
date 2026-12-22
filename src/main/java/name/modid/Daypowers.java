@@ -18,6 +18,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.BiomeTags;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -141,6 +144,14 @@ public class Daypowers implements ModInitializer {
             Identifier.of(MOD_ID, "day_bonus"), b -> b.persistent(Codec.INT).copyOnDeath());
     public static final AttachmentType<Integer> TRIALDAY_ATTACHMENT = AttachmentRegistry.create(
             Identifier.of(MOD_ID, "trial_day"), b -> b.persistent(Codec.INT).copyOnDeath());
+    public static final AttachmentType<Integer> RIPE_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "ripeness"), b -> b.persistent(Codec.INT).copyOnDeath());
+    public static final AttachmentType<Integer> STREAK_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "streak"), b -> b.persistent(Codec.INT).copyOnDeath());
+    public static final AttachmentType<Integer> STREAKDAY_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "streak_day"), b -> b.persistent(Codec.INT).copyOnDeath());
+    public static final AttachmentType<Long> DAYFLAGS_ATTACHMENT = AttachmentRegistry.create(
+            Identifier.of(MOD_ID, "day_flags"), b -> b.persistent(Codec.LONG).copyOnDeath());
     public static final AttachmentType<Integer> BPOINTS_ATTACHMENT = AttachmentRegistry.create(
             Identifier.of(MOD_ID, "boss_points"), b -> b.persistent(Codec.INT).copyOnDeath());
 
@@ -230,7 +241,7 @@ public class Daypowers implements ModInitializer {
     private static final Map<Power, Formatting> POWER_COLOR = new EnumMap<>(Power.class);
     /** Abilities bosses never use (utility / toggles / self-only). */
     private static final Set<String> BOSS_SKIP = Set.of("Dismiss Johnny", "Neutron Form", "Replay", "Anchor", "Overclock", "Infinity", "Pull Step", "Push Step",
-            "Phoenix", "Rewind", "Temporal Haven", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil");
+            "Phoenix", "Rewind", "Temporal Haven", "Gravity Anchor", "Gravity Repel", "Gravity Grip", "Bat Form", "Phoenix Wings", "Hunter's Pounce", "Slipstream", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil");
 
     private static Ability ab(String name, int day, double cd0, double cd1, String desc, Cast c) {
         return new Ability(name, day, cd0, cd1, desc, c);
@@ -274,6 +285,7 @@ public class Daypowers implements ModInitializer {
                 ab("Flame Burst", 10, 8, 30, "Erupt in a ring of fire that scorches and hurls back everything around you.", Daypowers::fbBurst),
                 ab("Ember Mines", 25, 20, 45, "Scatter hidden mines of fire around the spot you look at. Enemies that step near one set it off, and a blast sets off every mine near it. A trap for the smart: lure, kite, and watch the chain reaction.", Daypowers::fbMines),
                 ab("Fire Tornado", 25, 20, 45, "Conjure a roaring tornado of fire that follows where you look, lifting, scorching and flinging everything it touches. Steer it into a crowd.", Daypowers::fbTornado),
+                ab("Phoenix Wings", 50, 30, 50, "REQUIRES the Wings skill. Burst into flaming wings and FLY. Longer and fiercer by day, shorter and weaker at night. You scorch everything beneath and around you, and crash down in a fiery shockwave when it ends.", Daypowers::fbWings),
                 ab("Fire Dash", 50, 12, 30, "Rocket forward as a living flame, burning everything you pass through.", Daypowers::fbDash),
                 ab("Phoenix", 75, 60, 120, "Become a phoenix: if you would die, you rise again in a burst of flame.", Daypowers::fbPhoenix),
                 ab("Supernova", 100, 90, 150, "Gather the power of a star, then release it. Weak creatures caught in the blast are obliterated, the rest are badly burned.", Daypowers::fbSupernova)));
@@ -301,6 +313,7 @@ public class Daypowers implements ModInitializer {
                 ab("Domain Expansion", 1, 20, 70, "Expand a domain around you. Enemies inside cannot escape, and every one of them is cut by unavoidable slashes. At high power the slashes destroy ordinary creatures outright.", Daypowers::dmPrimary),
                 ab("Dismantle", 10, 6, 15, "Fire a fan of invisible slashes down the line you are looking.", Daypowers::dmDismantle),
                 ab("Cleave", 25, 12, 30, "A single devastating cut at the enemy you look at. It slays what it strikes.", Daypowers::dmCleave),
+                ab("Bladeward", 40, 25, 45, "Wrap yourself in a ring of whirling blades. Everything that comes close is cut and shoved back, enemy projectiles are sliced out of the air, and you are hardened against what gets through. A defence that bites.", Daypowers::dmBladeward),
                 ab("Shadow Step", 50, 10, 25, "Slip through shadow behind the nearest enemy and cut them down.", Daypowers::dmStep),
                 ab("Rending Storm", 75, 30, 70, "Become a whirlwind of slashes that tears at everything around you while you move.", Daypowers::dmStorm),
                 ab("Executioner's Cage", 100, 60, 100, "Seal the enemy you look at, and everything near it, in a sphere of whirling blades. Nothing can leave. It is cut again and again, and finished by one enormous cut when the cage closes. Made for killing one big thing.", Daypowers::dmCage)));
@@ -320,6 +333,7 @@ public class Daypowers implements ModInitializer {
                 ab("Blink", 1, 6, 3, "Teleport far in the direction you look. Everything on the path is slashed, and your landing strikes back. Chain several blinks before the cooldown starts.", Daypowers::blPrimary),
                 ab("Phantom Flurry", 10, 15, 35, "Lock onto the enemy you look at and flash around it, striking from every side in a rapid single-target burst, then return.", Daypowers::blFlurry),
                 ab("Swap", 25, 10, 25, "Trade places with the enemy you are looking at, blinding them.", Daypowers::blSwap),
+                ab("Slipstream", 40, 28, 50, "For a short while every time you are hit you slip away: a free blink away from your attacker, a burst of speed and a slash where you stood. It triggers only a few times.", Daypowers::blSlip),
                 ab("Phase Walk", 50, 30, 60, "Turn ghostly; enemies you pass through are cut.", Daypowers::blPhase),
                 ab("Rift Wall", 75, 20, 45, "Tear open a wall of spatial blades across your path. Enemies crossing it are cut and slowed again and again, and it erases enemy projectiles. Block a corridor, split a crowd, or cover your retreat.", Daypowers::blRiftWall),
                 ab("Infinite Cuts", 100, 90, 150, "Become a blur of cuts, teleporting between the enemies around you.", Daypowers::blCuts)));
@@ -329,9 +343,9 @@ public class Daypowers implements ModInitializer {
                 ab("Repulse", 1, 8, 25, "Hurl everything around the point you look at AWAY from it, creatures, items and projectiles alike. It deals no damage, but enemies it moves become Weighed.", Daypowers::gvRepulse),
                 ab("Infinity", 1, 0, 0, "Toggle your Infinity field: it stops projectiles and holds enemies away, draining energy while it is up.", Daypowers::gvInfinity),
                 ab("Gravity Slam", 1, 8, 22, "Mark a spot; a heartbeat later gravity slams down there, crushing and pinning everything in it. Weighed enemies take extra. You can see it coming, and so can they.", Daypowers::gvSlam),
-                ab("Pull Step", 10, 6, 15, "Reel yourself in a straight line to the point you look at, towing enemies along in your wake. You land with a gravity burst that slams everything nearby.", Daypowers::gvPullStep),
-                ab("Push Step", 10, 6, 15, "Blast yourself away from where you look. A repulsion shockwave explodes at your feet, hurling enemies back and launching you out of danger.", Daypowers::gvPushStep),
-                ab("Crush", 25, 10, 25, "Press a single enemy under crushing weight. It slays what it holds.", Daypowers::gvCrush),
+                ab("Gravity Anchor", 10, 10, 14, "Tether yourself to whatever you look at: a block, a ceiling, a mob. You are reeled in and then HOVER beside it. Sprint to glide and swing on the tether like a grapple, sneak to draw closer. A mob you anchor to is dragged towards you and crushed. Cast again to let go.", Daypowers::gvAnchor),
+                ab("Gravity Repel", 10, 10, 14, "Plant a repulsion field on whatever you look at. You are held at a distance from it, floating on the force. Aim at the floor to rise and hover, at a wall to brace off it, at an enemy to hold it at arm's length and shove it away. Sprint to glide, sneak to sink closer. Cast again to let go.", Daypowers::gvRepel),
+                ab("Gravity Grip", 35, 14, 30, "Seize the enemy you look at in a fist of gravity and hold it in front of you. Move your aim to carry it anywhere, sneak to bring it close. Cast again to hurl it; it smashes into whatever it hits, and whatever is in the way.", Daypowers::gvGrip),
                 ab("Orbit", 50, 25, 60, "Wrap yourself in orbiting gravity orbs. They smash and fling away anything they touch and swat enemy projectiles out of the air: a moving fortress that rewards fighting up close.", Daypowers::gvOrbit),
                 ab("Anti-Gravity Zone", 75, 35, 80, "Make an area weightless: enemies float helplessly and are chipped, then slam down hard.", Daypowers::gvZone),
                 ab("Neutron Form", 100, 120, 180, "Become impossibly dense for a long time: you leap enormous heights, SNEAK in mid-air to dive like a meteor, and every landing sends out a shockwave that grows with the height you fell from. Weak creatures caught in a big landing are destroyed.", Daypowers::gvNeutron)));
@@ -339,6 +353,7 @@ public class Daypowers implements ModInitializer {
         KITS.put(Power.LEECH, List.of(
                 ab("Leech", 1, 12, 40, "Drain life from every enemy near you. The more enemies you drain at once, the stronger it gets.", Daypowers::lcPrimary),
                 ab("Blood Tether", 10, 10, 30, "Bind the enemy you look at: it bleeds life to you and cannot flee far.", Daypowers::lcTether),
+                ab("Bat Form", 25, 25, 45, "REQUIRES the Nightform skill. Dissolve into a swarm of bats and FLY. Enemies you pass through are bitten and you drink their life. Lasts far longer at night.", Daypowers::lcBat),
                 ab("Frenzy", 25, 35, 80, "For a time, every blow you land heals you in full.", Daypowers::lcFrenzy),
                 ab("Parasite", 50, 30, 70, "Infect your enemies; they bleed life to you over time.", Daypowers::lcParasite),
                 ab("Blood Nova", 75, 30, 80, "Convert your protection into a burst of blood.", Daypowers::lcNova),
@@ -347,15 +362,17 @@ public class Daypowers implements ModInitializer {
         KITS.put(Power.MARK, List.of(
                 ab("Mark", 1, 8, 20, "Lock onto an enemy almost automatically: the one you look at, or the best one in front of you. A tracking shot hits it at once and it is marked, so every hit on it (yours and your allies') hurts far more.", Daypowers::mkPrimary),
                 ab("Seeking Volley", 10, 10, 30, "Loose a volley of strikes that seek out your target, every marked enemy and the nearest foes, marking whatever they hit.", Daypowers::mkVolley),
+                ab("Hunter's Pounce", 25, 10, 22, "REQUIRES the Pounce skill. Leap across the map onto the enemy you look at and strike it. A marked prey takes 60% more, and a kill resets the Pounce.", Daypowers::mkPounce),
                 ab("Hunter's Veil", 25, 18, 40, "Vanish: you turn invisible, hardy and quick, hunting mobs lose track of you, and every enemy around you is revealed.", Daypowers::mkVeil),
                 ab("Execution", 50, 25, 45, "Finish a marked or wounded target on the spot. Use it on an unmarked healthy enemy and it marks them instead, for free.", Daypowers::mkExecution),
                 ab("Dragnet", 75, 30, 60, "Cast a net over many enemies at once: they are marked, struck and slowed.", Daypowers::mkMass),
                 ab("Judgement", 100, 100, 160, "Every marked enemy is judged, and sentenced.", Daypowers::mkJudgement)));
 
         KITS.put(Power.SURGE, List.of(
-                ab("Surge", 1, 28, 40, "Overdrive: a shockwave, huge buffs, and lightning that smites the nearest foe. Every kill extends it and strengthens you. Cast it AGAIN while it is running to stack it: each stack makes you, your shockwave and your lightning stronger and more frequent, with no limit, and you glow a new colour. The cooldown only really comes back through kills, and stacks fade if you stop killing, so big stacks take a long, unbroken streak.", Daypowers::sgPrimary),
+                ab("Surge", 1, 28, 40, "Overdrive: a shockwave, big buffs, and lightning that smites the nearest foe. Kills extend it and strengthen you. Cast it AGAIN while it runs to stack it: stronger buffs, shockwave and lightning, a new glow colour. Stacking adds NO time and gets much harder with every stack: you need a growing number of kills since the last stack (a boss kill counts for a whole crowd) and a pause between stacks. Stacks fade fast if you stop killing.", Daypowers::sgPrimary),
                 ab("Thunder Dash", 10, 8, 25, "Dash forward in a streak of lightning, stunning what you pass. During Surge it hits harder and extends the Surge.", Daypowers::sgDash),
                 ab("Chain Lightning", 25, 12, 35, "A bolt that leaps from enemy to enemy. During Surge it leaps further and hits harder.", Daypowers::sgChain),
+                ab("Ball Lightning", 40, 18, 40, "Release a slow orb of lightning along your aim. When it stops it hangs in the air, snapping at the nearest enemies, then bursts.", Daypowers::sgBall),
                 ab("Storm Call", 50, 35, 80, "Call a lightning storm down on an area. It hits harder during Surge.", Daypowers::sgStorm),
                 ab("Static Overload", 75, 40, 90, "Charge up, then discharge a wave of lightning. During Surge it charges twice as fast, hits harder and extends the Surge.", Daypowers::sgOverload),
                 ab("Thunder God", 100, 120, 180, "Become a storm: you strike down enemies constantly, then discharge.", Daypowers::sgGod)));
@@ -363,8 +380,8 @@ public class Daypowers implements ModInitializer {
 
     // ------------------------------------------------------------- skill tree
 
-    private static final String[] NODES = {"potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "vampirism", "command", "echo", "exposure", "overcharge", "weight", "volatile", "blastpower", "blastrange", "nuke", "barrage", "cinder", "pack", "sniper", "unbroken", "hold", "sharpen", "warden", "fan", "shockwave", "sanctuary", "impact", "charges", "blue", "red", "slam", "plague", "spread", "tempest", "conductor", "step", "momentum", "tornado", "snap", "shrine", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback"};
-    private static final int[] NODE_MAX = {5, 5, 3, 5, 5, 3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 3, 3, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+    private static final String[] NODES = {"potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "vampirism", "command", "echo", "exposure", "overcharge", "weight", "volatile", "blastpower", "blastrange", "nuke", "barrage", "cinder", "pack", "sniper", "unbroken", "hold", "sharpen", "warden", "fan", "shockwave", "sanctuary", "impact", "charges", "blue", "red", "slam", "plague", "spread", "tempest", "conductor", "step", "momentum", "tornado", "snap", "shrine", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "nightform", "wings", "pounce", "adapt"};
+    private static final int[] NODE_MAX = {5, 5, 3, 5, 5, 3, 5, 5, 3, 5, 5, 5, 5, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 3, 3, 5, 5, 5, 5, 5, 5, 3, 5, 5, 5, 5, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
     private static final String[] NODE_DESC = {
             "OFFENSE - Potency: +5% power damage per level.",
             "OFFENSE - Haste: -5% ability cooldowns per level.",
@@ -405,7 +422,7 @@ public class Daypowers implements ModInitializer {
             "MARK BUILD - Spread: marking an enemy also marks up to 2 more nearby enemies per level.",
             "SURGE BUILD - Tempest: automatic lightning hits 20% harder and strikes 8% more often per level.",
             "SURGE BUILD - Conductor: while Surging, your melee hits chain lightning through nearby enemies (+1 jump per level).",
-            "GRAVITY BUILD - Step: Pull Step and Push Step are faster, wider and hit 15% harder per level.",
+            "GRAVITY BUILD - Step: Gravity Anchor and Gravity Repel pull and push 8% harder, last 10% longer and hit 15% harder per level.",
             "SURGE BUILD - Momentum: Surge stacks fade 12% slower and kills refund 10% more cooldown per level, which is what makes big stacks possible.",
             "FIREBALL BUILD - Tornado: Fire Tornado is 15% wider and hits 12% harder per level.",
             "TIME BUILD - Snap: Snapback hits 15% harder per level.",
@@ -415,22 +432,26 @@ public class Daypowers implements ModInitializer {
             "REWIND BUILD - Tempo: Rewind and Anchor refund 6% of your other cooldowns per level.",
             "REWIND BUILD - Haven: Temporal Haven is 10% wider and heals 8% more per level. At level 3 it also cleanses you and your allies every second.",
             "REWIND BUILD - Interrupt: Undo hits 15% harder per level. At level 3 an undone attack leaves the foe staggered for longer.",
-            "REWIND BUILD - Loopback: Time Loop returns 15% more damage and heals 8% more per level."};
+            "REWIND BUILD - Loopback: Time Loop returns 15% more damage and heals 8% more per level.",
+            "LEECH SKILL - Nightform: UNLOCKS Bat Form (fly, bite, drink life). Each level: +12% flight time and 15% harder bites. At night the form lasts 80% longer.",
+            "FIREBALL SKILL - Wings: UNLOCKS Phoenix Wings (flaming flight). Each level: +12% flight time and 15% harder scorching.",
+            "MARK SKILL - Pounce: UNLOCKS Hunter's Pounce (a leap onto your prey). Each level: +15% damage. A kill resets it.",
+            "UTILITY - Adaptation: your power shrugs off bad ground. Each level removes 20% of any environment penalty (level 5 removes it entirely). Bonuses are unaffected."};
 
     /** Each power has its own skill tree: the building blocks that matter to it. */
     private static final EnumMap<Power, List<String>> TREES = new EnumMap<>(Power.class);
 
     static {
-        TREES.put(Power.FIREBALL, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "culling", "nuke", "barrage", "cinder", "tornado"));
-        TREES.put(Power.JOHNNY, List.of("potency", "haste", "ward", "vitality", "recovery", "duration", "command", "pack", "sniper"));
-        TREES.put(Power.TIMESTOP, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "echo", "unbroken", "hold", "snap"));
-        TREES.put(Power.DOMAIN, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "culling", "sharpen", "warden", "fan", "shrine"));
-        TREES.put(Power.REWIND, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "shockwave", "sanctuary", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback"));
-        TREES.put(Power.BLINK, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "vampirism", "impact", "charges"));
-        TREES.put(Power.GRAVITY, List.of("potency", "haste", "ward", "vitality", "reach", "duration", "culling", "weight", "blue", "red", "slam", "step"));
-        TREES.put(Power.LEECH, List.of("potency", "haste", "pierce", "ward", "vitality", "vampirism", "reach", "culling", "plague"));
-        TREES.put(Power.MARK, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "exposure", "sniper", "spread", "volatile", "blastpower", "blastrange"));
-        TREES.put(Power.SURGE, List.of("potency", "haste", "ward", "vitality", "reach", "culling", "vampirism", "overcharge", "tempest", "conductor", "momentum"));
+        TREES.put(Power.FIREBALL, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "culling", "nuke", "barrage", "cinder", "tornado", "wings", "adapt"));
+        TREES.put(Power.JOHNNY, List.of("potency", "haste", "ward", "vitality", "recovery", "duration", "command", "pack", "sniper", "adapt"));
+        TREES.put(Power.TIMESTOP, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "echo", "unbroken", "hold", "snap", "adapt"));
+        TREES.put(Power.DOMAIN, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "culling", "sharpen", "warden", "fan", "shrine", "adapt"));
+        TREES.put(Power.REWIND, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "reach", "duration", "culling", "shockwave", "sanctuary", "replay", "checkpoint", "tempo", "haven", "interrupt", "loopback", "adapt"));
+        TREES.put(Power.BLINK, List.of("potency", "haste", "pierce", "ward", "vitality", "recovery", "vampirism", "impact", "charges", "adapt"));
+        TREES.put(Power.GRAVITY, List.of("potency", "haste", "ward", "vitality", "reach", "duration", "culling", "weight", "blue", "red", "slam", "step", "adapt"));
+        TREES.put(Power.LEECH, List.of("potency", "haste", "pierce", "ward", "vitality", "vampirism", "reach", "culling", "plague", "nightform", "adapt"));
+        TREES.put(Power.MARK, List.of("potency", "haste", "pierce", "ward", "vitality", "reach", "duration", "exposure", "sniper", "spread", "volatile", "blastpower", "blastrange", "pounce", "adapt"));
+        TREES.put(Power.SURGE, List.of("potency", "haste", "ward", "vitality", "reach", "culling", "vampirism", "overcharge", "tempest", "conductor", "momentum", "adapt"));
     }
 
     private static List<String> treeOf(Power pw) {
@@ -698,6 +719,7 @@ public class Daypowers implements ModInitializer {
         root.executes(ctx -> menuCommand(ctx.getSource()));
         root.then(CommandManager.literal("menu").executes(ctx -> menuCommand(ctx.getSource())));
         root.then(CommandManager.literal("trial").executes(ctx -> trialCommand(ctx.getSource())));
+        root.then(CommandManager.literal("env").executes(ctx -> envCommand(ctx.getSource())));
         root.then(CommandManager.literal("info").executes(ctx -> info(ctx.getSource())));
         root.then(CommandManager.literal("guide").executes(ctx -> guide(ctx.getSource())));
         root.then(CommandManager.literal("skills").executes(ctx -> skillsMenu(ctx.getSource())));
@@ -1140,6 +1162,15 @@ public class Daypowers implements ModInitializer {
         SCALING.put("Temporal Haven", p -> f("radius %.0f, heals %.1f%% max HP/s, lasts %.0fs", lerp(6, 11, p), lerp(3, 6, p), lerp(5, 8, p)));
         SCALING.put("Undo", p -> f("%.0f + %.0f%% max HP (double if it cancels an attack)", lerp(20, 140, p), lerp(4, 10, p)));
         SCALING.put("Entropy", p -> f("%.0f%% max HP, radius %.0f", lerp(20, 42, p), lerp(10, 22, p)));
+        SCALING.put("Gravity Anchor", p -> f("range %.0f, lasts %.0fs, %.0f + %.0f%% max HP on a mob", lerp(35, 60, p), lerp(7, 12, p), lerp(10, 70, p), lerp(2, 6, p)));
+        SCALING.put("Gravity Repel", p -> f("range %.0f, hover %.0f blocks away, lasts %.0fs", lerp(35, 60, p), lerp(5, 8, p), lerp(7, 12, p)));
+        SCALING.put("Gravity Grip", p -> f("hold %.0fs, hurl hits %.0f + %.0f%% max HP", lerp(4, 7, p), lerp(16, 110, p) * 1.4, lerp(3, 9, p) * 1.4));
+        SCALING.put("Bat Form", p -> f("flies %.0fs (%.0fs at night), bites %.0f", lerp(6, 10, p), lerp(6, 10, p) * 1.8, lerp(8, 60, p)));
+        SCALING.put("Phoenix Wings", p -> f("flies %.0fs, scorches %.0f, landing %.0f (x1.25 by day, x0.7 at night)", lerp(5, 8, p), lerp(10, 75, p), lerp(10, 75, p) * 1.2));
+        SCALING.put("Hunter's Pounce", p -> f("range %.0f, %.0f + %.0f%% max HP (x1.6 on marked prey)", lerp(30, 50, p), lerp(20, 150, p), lerp(3, 9, p)));
+        SCALING.put("Bladeward", p -> f("blades %.0f + %.0f%% max HP per hit, Resistance %d, lasts %.0fs", lerp(6, 40, p), lerp(0.5, 2, p), lerpI(1, 3, p), lerp(7, 11, p)));
+        SCALING.put("Slipstream", p -> f("%d slips in %.0fs, slash %.0f + %.0f%% max HP", lerpI(2, 4, p), lerp(8, 12, p), lerp(8, 50, p), lerp(2, 6, p)));
+        SCALING.put("Ball Lightning", p -> f("zaps %.0f every 0.4s, bursts %.0f, lasts %.0fs", lerp(10, 85, p), lerp(10, 85, p) * 1.5, lerp(6, 10, p)));
         SCALING.put("Rewind", p -> f("shockwave radius %.0f, %.0f + %.0f%% max HP", lerp(5, 12, p), lerp(8, 60, p), lerp(3, 13, p)));
         SCALING.put("Blink", p -> f("range %.0f blocks, %d charges, slash %.0f + %.0f%% max HP", lerp(16, 120, p), lerpI(2, 4, p), lerp(10, 60, p), lerp(2, 7, p)));
         SCALING.put("Gravity Wave", p -> f("cone %.0f blocks long, %.0f + %.0f%% max HP per hit, again on every collision and landing", lerp(14, 28, p), lerp(12, 80, p), lerp(3, 9, p)));
@@ -1158,7 +1189,7 @@ public class Daypowers implements ModInitializer {
         SCALING.put("Seeking Volley", p -> f("%d strikes at up to %d targets, %.0f + %.1f%% max HP each", lerpI(6, 18, p), lerpI(1, 5, p), lerp(8, 55, p), lerp(1.5, 3.5, p)));
         SCALING.put("Hunter's Veil", p -> f("invisible %.0fs, Resistance %d, reveals enemies within %.0f", lerp(6, 12, p), lerpI(1, 3, p), lerp(20, 45, p)));
         SCALING.put("Dragnet", p -> f("up to %d enemies within %.0f, %.0f + %.1f%% max HP each, slowed", lerpI(5, 20, p), lerp(25, 55, p), lerp(10, 60, p), lerp(2, 6, p)));
-        SCALING.put("Surge", p -> f("lasts %.0fs (+%.1fs per kill), base Strength %d, lightning every 2s", lerp(6, 16, p), lerp(1.5, 3.5, p), lerpI(2, 8, p)));
+        SCALING.put("Surge", p -> f("lasts %.0fs (+%.1fs per solid kill, max 40s total), base Strength %d, lightning every 2s", lerp(5, 12, p), lerp(1.0, 2.2, p), lerpI(2, 8, p)));
         SCALING.put("Chain Lightning", p -> f("%d jumps, %.0f damage each (grows per jump)", lerpI(5, 14, p), lerp(8, 70, p)));
         SCALING.put("Storm Call", p -> f("area %.0f, strikes %.0f + %.0f%% max HP", lerp(10, 22, p), lerp(10, 70, p), lerp(2, 8, p)));
     }
@@ -1183,6 +1214,8 @@ public class Daypowers implements ModInitializer {
                     : f("cooldown %.0fs (day 1: %.0fs, day 100: %.0fs)", lerp(a.cd0(), a.cd1(), s.p) * haste, a.cd0(), a.cd1());
             MutableText line = click(Text.literal("[select] ").formatted(Formatting.YELLOW), "/power select " + a.name()).append(Text.literal(dispName(p, a) + ": ").formatted(Formatting.AQUA))
                     .append(Text.literal(cd).formatted(Formatting.GRAY));
+            String needN = SKILL_GATED.get(a.name());
+            if (needN != null && skill(p, needN) < 1) line.append(Text.literal(" [LOCKED: buy the " + needN + " skill]").formatted(Formatting.RED));
             java.util.function.DoubleFunction<String> sc = SCALING.get(a.name());
             if (sc != null) line.append(Text.literal(" | " + sc.apply(s.p)).formatted(Formatting.GREEN));
             p.sendMessage(line, false);
@@ -1260,7 +1293,7 @@ public class Daypowers implements ModInitializer {
         Scale base = scale(((ServerWorld) p.getEntityWorld()).getServer());
         Integer b = p.getAttached(DAYBONUS_ATTACHMENT);
         if (b == null || b <= 0 || DAY_OVERRIDE > 0) return base;
-        return scaleDay((int) base.day + b);
+        return scaleDay((int) base.day + (int) Math.min(b, base.day)); // you can never be more than twice the world day
     }
 
     private static Scale scaleSrc(ServerCommandSource src) {
@@ -1270,7 +1303,9 @@ public class Daypowers implements ModInitializer {
 
     private static String bonusNote(ServerPlayerEntity p) {
         Integer b = p.getAttached(DAYBONUS_ATTACHMENT);
-        return b == null || b <= 0 ? "" : " (world day " + scale(((ServerWorld) p.getEntityWorld()).getServer()).day + " + " + b + " bonus days)";
+        if (b == null || b <= 0) return "";
+        long wd = scale(((ServerWorld) p.getEntityWorld()).getServer()).day;
+        return " (world day " + wd + " + " + Math.min(b, wd) + " bonus days" + (b > wd ? ", " + (b - wd) + " banked until the world catches up" : "") + ")";
     }
 
     private static Scale scaleOf(LivingEntity o, ServerWorld w) {
@@ -1475,7 +1510,7 @@ public class Daypowers implements ModInitializer {
     /** Standard power damage (respects invulnerability frames). */
     private static void hurt(ServerWorld w, LivingEntity o, LivingEntity e, double amt, String what) {
         if (amt <= 0 || !e.isAlive()) return;
-        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e);
+        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o);
         a = bossCap(o, e, a);
         noteDealt(o, e, a);
         alert(e, o, what);
@@ -1491,7 +1526,7 @@ public class Daypowers implements ModInitializer {
     /** Guaranteed damage that ignores invulnerability frames (rapid multi-hit abilities). */
     private static void chip(ServerWorld w, LivingEntity o, LivingEntity e, double amt, String what) {
         if (amt <= 0 || !e.isAlive()) return;
-        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e);
+        double a = amt * (1.0 + 0.05 * skill(o, "potency")) * mitig(o, e, what) * nodeMul(o, e) * envMul(o);
         a = bossCap(o, e, a);
         noteDealt(o, e, a);
         alert(e, o, what);
@@ -1837,6 +1872,11 @@ public class Daypowers implements ModInitializer {
         long remaining = ready[slot] - TICK;
         if (remaining > 0) {
             bar(pl, dispName(pl, a) + " cooldown: " + fmt(remaining), Formatting.RED);
+            return;
+        }
+        String needNode = SKILL_GATED.get(a.name());
+        if (needNode != null && skill(pl, needNode) < 1) {
+            bar(pl, a.name() + " is locked. Buy the " + needNode + " skill (/power skills) to unlock it.", Formatting.RED);
             return;
         }
         boolean ok = a.cast().run(pl, w, s);
@@ -4548,19 +4588,20 @@ public class Daypowers implements ModInitializer {
     }
 
     private static double sgBoost(LivingEntity o) {
-        return surgeOf(o) != null ? 1.3 : 1.0;
+        return surgeOf(o) != null ? 1.2 : 1.0;
     }
 
     private static void surgeExtend(LivingEntity o, ServerWorld w, double seconds) {
         SurgeState st = surgeOf(o);
         if (st == null) return;
-        st.endAt = Math.min(st.capAt, st.endAt + ticks(seconds * Math.pow(0.85, st.stacks - 1)));
+        st.endAt = Math.min(st.capAt, st.endAt + ticks(seconds * Math.pow(0.6, st.stacks - 1)));
         surgeRestart(o, w, st);
     }
 
     private static final class SurgeState {
         int kills = 0;
-        int stackKills = 0;
+        double stackKills = 0;
+        long stackedAt;
         long endAt;
         long capAt;
         long extend;
@@ -4578,9 +4619,9 @@ public class Daypowers implements ModInitializer {
     private static void applySurgeBuffs(LivingEntity o, SurgeState st) {
         double p = st.p;
         int dur = 50;
-        fx(o, StatusEffects.SPEED, lerpI(1, 4, p) + Math.min(3, st.kills / 3) + Math.min(6, st.stacks - 1), dur);
+        fx(o, StatusEffects.SPEED, lerpI(1, 4, p) + Math.min(3, st.kills / 4) + Math.min(3, st.stacks - 1), dur);
         fx(o, StatusEffects.JUMP_BOOST, lerpI(1, 2, p), dur);
-        fx(o, StatusEffects.STRENGTH, lerpI(2, 8, p) + Math.min(st.kills, 8) + 2 * (st.stacks - 1), dur);
+        fx(o, StatusEffects.STRENGTH, lerpI(2, 8, p) + Math.min(st.kills, 5) + Math.min(5, st.stacks - 1), dur);
         if (st.stacks >= 2) fx(o, StatusEffects.GLOWING, 1, dur);
         fx(o, StatusEffects.HASTE, lerpI(1, 8, p), dur);
         fx(o, StatusEffects.RESISTANCE, lerpI(1, 3, p), dur);
@@ -4628,11 +4669,11 @@ public class Daypowers implements ModInitializer {
 
         // momentum: stacks fade if you stop killing
         if (st.stacks > 1) {
-            long decayAfter = (long) (ticks(lerp(6, 8, st.baseP)) * Math.pow(0.85, st.stacks - 1) * (1.0 + 0.12 * skill(o, "momentum")));
+            long decayAfter = Math.max((long) ticks(2.5), (long) (ticks(lerp(5, 7, st.baseP)) * Math.pow(0.72, st.stacks - 1) * (1.0 + 0.1 * skill(o, "momentum"))));
             if (TICK - st.lastKill > decayAfter) {
                 st.stacks--;
                 st.lastKill = TICK;
-                st.p = Math.min(1.0, st.baseP + 0.05 * (st.stacks - 1));
+                st.p = Math.min(1.0, st.baseP + 0.03 * Math.min(st.stacks - 1, 8));
                 bar(o, "Surge momentum fades: x" + st.stacks, Formatting.GRAY);
                 if (st.stacks >= 2) surgeGlow(w, o, st.stacks);
                 else surgeUnglow(o);
@@ -4644,6 +4685,7 @@ public class Daypowers implements ModInitializer {
         }
 
         int newKills = 0;
+        double wsum = 0;
         var it = st.tracked.entrySet().iterator();
         while (it.hasNext()) {
             LivingEntity e = it.next().getValue();
@@ -4652,21 +4694,29 @@ public class Daypowers implements ModInitializer {
                 continue;
             }
             Entity att = e.getAttacker();
-            boolean mine = att != null
+            boolean mine = e.isDead() && att != null
                     && (att == o || o.getUuid().equals(ALLY_TO_OWNER.get(att.getUuid())));
             it.remove();
-            if (mine) newKills++;
+            if (mine) {
+                newKills++;
+                // weak mobs barely count; higher stacks need tougher kills
+                // every mob counts fully; a boss counts for a whole crowd
+                if (e.getCommandTags().contains(FINAL_TAG)) wsum += 15;
+                else if (e.getCommandTags().contains("dp_bs_1")) wsum += 10;
+                else if (e.getCommandTags().contains(BOSS_TAG)) wsum += 7;
+                else wsum += 1;
+            }
         }
 
         if (newKills > 0) {
             st.kills += newKills;
-            st.stackKills += newKills;
+            st.stackKills += wsum;
             long[] rd = readyArr(o.getUuid());
-            long refund = (long) (ticks(lerp(2.5, 3.5, Math.min(1.0, st.baseP))) * Math.pow(0.6, st.stacks - 1)
+            long refund = (long) (ticks(lerp(1.5, 2.5, Math.min(1.0, st.baseP))) * Math.pow(0.45, st.stacks - 1)
                     * (1.0 + 0.1 * skill(o, "momentum")));
-            if (rd[0] > TICK) rd[0] = Math.max(TICK, rd[0] - refund * newKills);
+            if (rd[0] > TICK) rd[0] = Math.max(TICK, rd[0] - (long) (refund * wsum));
             st.lastKill = TICK;
-            st.endAt = Math.min(st.capAt, st.endAt + (long) (st.extend * Math.pow(0.85, st.stacks - 1)) * newKills);
+            st.endAt = Math.min(st.capAt, st.endAt + (long) (st.extend * Math.pow(0.6, st.stacks - 1) * wsum / (1.0 + 0.04 * st.kills)));
             applySurgeBuffs(o, st);
             particles(w, ParticleTypes.ELECTRIC_SPARK, pos(o).add(0, 1, 0), 40, 0.6, 0.3);
             sound(w, pos(o), SoundEvents.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
@@ -4675,10 +4725,10 @@ public class Daypowers implements ModInitializer {
             return;
         }
 
-        double gapD = (st.kills >= 5 ? 25 : 40) * Math.pow(0.8, st.stacks - 1) * (1.0 - 0.08 * skill(o, "tempest"));
-        long gap = Math.max(6L, (long) gapD);
+        double gapD = (st.kills >= 5 ? 25 : 40) * Math.pow(0.9, st.stacks - 1) * (1.0 - 0.08 * skill(o, "tempest"));
+        long gap = Math.max(12L, (long) gapD);
         if (TICK % gap == 0) {
-            int bolts = 1 + (st.stacks - 1) / 2;
+            int bolts = Math.min(4, 1 + (st.stacks - 1) / 3);
             Set<UUID> struck = new HashSet<>();
             for (int b = 0; b < bolts; b++) {
                 LivingEntity t = nearestFoe(o, w, pos(o), 16, struck);
@@ -4686,7 +4736,7 @@ public class Daypowers implements ModInitializer {
                 struck.add(t.getUuid());
                 strike(w, pos(t));
                 zap(w, o.getEyePos(), mid(t));
-                hurt(w, o, t, lerp(12, 110, st.p) * (1.0 + 0.3 * (st.stacks - 1)) * (1.0 + 0.2 * skill(o, "tempest")) * (1.0 + 0.1 * Math.min(st.kills, 10)), "Lightning");
+                hurt(w, o, t, lerp(12, 110, st.p) * (1.0 + 0.2 * Math.min(st.stacks - 1, 6)) * (1.0 + 0.2 * skill(o, "tempest")) * (1.0 + 0.05 * Math.min(st.kills, 10)), "Lightning");
             }
         }
 
@@ -4706,34 +4756,39 @@ public class Daypowers implements ModInitializer {
         if (prev != null) {
             // casting again while Surge is still running STACKS it
             stacks = prev.stacks + 1;
-            int need = stacks * (stacks + 1) / 2 - 1; // x2 needs 2 kills, x3 needs 5, x4 needs 9, x5 needs 14...
+            double need = Math.ceil(3.0 * Math.pow(1.6, stacks - 2)); // x2: 3, x3: 5, x4: 8, x5: 13, x6: 20, x7: 33, x8: 52...
+            if (TICK - prev.stackedAt < ticks(4 + 2 * prev.stacks)) {
+                bar(o, "Surge is still settling. You cannot stack it again yet.", Formatting.RED);
+                return false;
+            }
             if (prev.stackKills < need) {
-                bar(o, "To stack Surge to x" + stacks + " you need " + need + " kills since your last stack (" + prev.stackKills + " so far).", Formatting.RED);
+                bar(o, f("To stack Surge to x%d you need %.0f worth of kills since your last stack (%.1f so far). A boss counts for a crowd.", stacks, need, prev.stackKills), Formatting.RED);
                 return false;
             }
             ACTIVES.removeIf(a -> a.owner.equals(id) && a.label.equals("Surge"));
         } else {
             cancelActives(id, "Surge");
         }
-        double p = Math.min(1.0, s.p + 0.05 * (stacks - 1));
-        double mult = 1.0 + 0.3 * (stacks - 1);
+        double p = Math.min(1.0, s.p + 0.03 * Math.min(stacks - 1, 8));
+        double mult = 1.0 + 0.2 * Math.min(stacks - 1, 6);
 
         SurgeState st = new SurgeState();
         st.stacks = stacks;
         st.baseP = s.p;
         st.lastKill = TICK;
-        if (prev != null) st.kills = prev.kills;
+        st.stackedAt = TICK;
+        if (prev != null) st.kills = prev.kills * 2 / 3;
         st.p = p;
         st.late = s.day >= 50;
         st.radius = lerp(6, 16, p);
         st.weak = lerpI(0, 4, p);
         st.smite = lerp(12, 110, p) * (1.0 + 0.2 * skill(o, "tempest"));
-        st.extend = (long) (ticks(lerp(1.5, 3.5, p)) * (1.0 + 0.06 * skill(o, "overcharge")));
-        st.endAt = TICK + ticks(lerp(6, 16, p));
-        st.capAt = TICK + ticks(60);
+        st.extend = (long) (ticks(lerp(1.0, 2.2, p)) * (1.0 + 0.06 * skill(o, "overcharge")));
+        st.endAt = TICK + ticks(lerp(5, 12, p));
+        st.capAt = TICK + ticks(40);
         if (prev != null) {
-            st.capAt = Math.max(st.capAt, prev.capAt);
-            st.endAt = Math.min(st.capAt, Math.max(st.endAt, prev.endAt));
+            st.capAt = prev.capAt;
+            st.endAt = prev.endAt; // stacking never adds time
             bar(o, "SURGE x" + stacks + "!  (stronger buffs, shockwave and lightning)", Formatting.GOLD);
             surgeGlow(w, o, stacks);
         }
@@ -4765,7 +4820,7 @@ public class Daypowers implements ModInitializer {
         fx(o, StatusEffects.SPEED, 4, ticks(4));
         Set<UUID> hit = new HashSet<>();
         sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 0.8f, 1.8f);
-        surgeExtend(o, w, 1.0);
+        surgeExtend(o, w, 0.5);
         startActive(o, w, "Thunder Dash", 16, (owner, world, el) -> {
             Vec3d c = pos(owner).add(0, 1, 0);
             world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y, c.z, 12, 0.4, 0.5, 0.4, 0.1);
@@ -4859,7 +4914,7 @@ public class Daypowers implements ModInitializer {
             }
             ring(w, ParticleTypes.EXPLOSION, c.add(0, 0.5, 0), Math.min(r, 12), 24);
             sound(w, c, SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 2.0f, 0.7f);
-            surgeExtend(o, w, 2.0);
+            surgeExtend(o, w, 1.0);
         });
         return true;
     }
@@ -4950,7 +5005,7 @@ public class Daypowers implements ModInitializer {
         EntityAttributeInstance ar = m.getAttributeInstance(EntityAttributes.ARMOR);
         if (ar != null) ar.setBaseValue(lerp(3, 15, bp) + 4 * Math.pow(1 - bp, 2) + 2 * bp * bp);
         m.setHealth(m.getMaxHealth());
-        String titleSuf = applyTitle(m);
+        String titleSuf = applyTitle(m) + (structure ? "" : envBossTitle(m, w, pw));
         m.setHealth(m.getMaxHealth());
         m.setCustomName(Text.literal(pw.display + " Boss" + titleSuf + "  [day " + day + "]").formatted(POWER_COLOR.get(pw), Formatting.BOLD));
         m.setCustomNameVisible(true);
@@ -5465,7 +5520,8 @@ public class Daypowers implements ModInitializer {
     private static final Map<String, Integer> GATES = Map.ofEntries(
             Map.entry("volatile", 10), Map.entry("pack", 10), Map.entry("nuke", 8), Map.entry("tornado", 8),
             Map.entry("conductor", 8), Map.entry("momentum", 8), Map.entry("unbroken", 8), Map.entry("spread", 6),
-            Map.entry("plague", 6), Map.entry("snap", 6), Map.entry("charges", 6), Map.entry("shrine", 8), Map.entry("replay", 6));
+            Map.entry("plague", 6), Map.entry("snap", 6), Map.entry("charges", 6), Map.entry("shrine", 8), Map.entry("replay", 6),
+            Map.entry("nightform", 6), Map.entry("wings", 6), Map.entry("pounce", 6));
 
     private static boolean tryBuy(ServerPlayerEntity p, Scale s, String n) {
         int idx = nodeIdx(n);
@@ -6308,7 +6364,7 @@ public class Daypowers implements ModInitializer {
 
     private static final String[] TIPS = {
             "The Ancient Axolotl sleeps until it is struck. You can walk right up to it, read the room, and wake it only when you are ready.",
-            "/power trial shows today's Daily Trial. Finish them for Mastery: every 3rd gives a skill point and every 5th advances your personal day.",
+            "/power trial shows today's Daily Trial. Finish the day trial and the night hunt (monsters slain in the dark) for ripeness: every 100 points advances your personal day. Elite versions and daily streaks give more. Every 3rd completion gives a skill point.",
             "Major skills like Volatile and Pack unlock once you have earned 10 skill points in total; the skill menu shows each lock.",
             "Caves are never safe: boss mobs can appear underground in the daytime too.",
             "/power (or /power menu) opens a clickable ability menu. Click an ability to select it. Out of combat, that is the easiest way to switch.",
@@ -7149,6 +7205,7 @@ public class Daypowers implements ModInitializer {
             Vec3d at = new Vec3d(j.o.getX() + Math.round(RROOM * Math.cos(a)) + 0.5, j.o.getY() + 1, j.o.getZ() + Math.round(RROOM * Math.sin(a)) + 0.5);
             MobEntity g = spawnBoss(w, THEMES[k].pw(), at, gd, true);
             if (g != null) {
+                g.addCommandTag("dp_castle");
                 setAttr(g, EntityAttributes.MAX_HEALTH, Math.min(1024.0, g.getMaxHealth() * 1.6));
                 g.setHealth(g.getMaxHealth());
             }
@@ -7197,14 +7254,36 @@ public class Daypowers implements ModInitializer {
         int prog;
         double frac;
         boolean done;
+        boolean elite;
+        int nTarget;
+        int nProg;
+        boolean nDone;
+        boolean nElite;
+        boolean nAnnounced;
     }
 
     private static final Map<UUID, Trial> TRIALS = new HashMap<>();
     private static final Map<UUID, Vec3d> TRIAL_POS = new HashMap<>();
-    private static final int MAX_BONUS_DAYS = 40;
+    private static final int MAX_BONUS_DAYS = 50;
+    private static final int F_TDONE = 1, F_TELITE = 2, F_NDONE = 4, F_NELITE = 8, F_FULL = 16;
 
     private static int calDay(MinecraftServer server) {
         return (int) (server.getOverworld().getTime() / 24000L);
+    }
+
+    private static boolean isNightNow(MinecraftServer server) {
+        long tod = server.getOverworld().getTimeOfDay() % 24000L;
+        return tod >= 13000L && tod < 23000L;
+    }
+
+    private static int flagsOf(ServerPlayerEntity sp, int cd) {
+        Long v = sp.getAttached(DAYFLAGS_ATTACHMENT);
+        if (v == null || v / 32L != (long) cd) return 0;
+        return (int) (v % 32L);
+    }
+
+    private static void addFlag(ServerPlayerEntity sp, int cd, int flag) {
+        sp.setAttached(DAYFLAGS_ATTACHMENT, (long) cd * 32L + (long) (flagsOf(sp, cd) | flag));
     }
 
     private static int trialTarget(int kind, int day) {
@@ -7238,12 +7317,20 @@ public class Daypowers implements ModInitializer {
             t = new Trial();
             t.day = cd;
             t.kind = Math.floorMod(sp.getUuid().hashCode() + cd * 7, 4);
-            t.target = trialTarget(t.kind, (int) scaleFor(sp).day);
-            Integer dn = sp.getAttached(TRIALDAY_ATTACHMENT);
-            t.done = dn != null && dn == cd;
+            int pd = (int) scaleFor(sp).day;
+            t.target = trialTarget(t.kind, pd);
+            t.nTarget = 18 + pd / 3;
+            int fl = flagsOf(sp, cd);
+            t.done = (fl & F_TDONE) != 0;
+            t.elite = (fl & F_TELITE) != 0;
+            t.nDone = (fl & F_NDONE) != 0;
+            t.nElite = (fl & F_NELITE) != 0;
+            if (t.done) t.prog = t.target;
+            if (t.nDone) t.nProg = t.nTarget;
             TRIALS.put(sp.getUuid(), t);
-            if (!t.done && getPower(sp) != null) {
-                sp.sendMessage(Text.literal("Daily Trial: " + trialText(t) + ".  (/power trial)").formatted(Formatting.AQUA, Formatting.BOLD), false);
+            if (getPower(sp) != null && !(t.done && t.nDone)) {
+                sp.sendMessage(Text.literal("Daily Trial: " + trialText(t) + ".  Night Hunt at dusk: slay " + t.nTarget + " monsters in the dark.  (/power trial)")
+                        .formatted(Formatting.AQUA, Formatting.BOLD), false);
             }
         }
         return t;
@@ -7252,32 +7339,99 @@ public class Daypowers implements ModInitializer {
     private static void trialProgress(ServerPlayerEntity sp, int kind, int amount) {
         if (amount <= 0 || getPower(sp) == null) return;
         Trial t = trialOf(sp);
-        if (t.done || t.kind != kind) return;
+        if (t.kind != kind) return;
         int before = t.prog;
         t.prog += amount;
-        if (t.prog >= t.target) {
-            completeTrial(sp, t);
-        } else if (kind != 2 && t.prog * 4 / t.target != before * 4 / t.target) {
-            bar(sp, "Trial: " + t.prog + "/" + t.target, Formatting.AQUA);
+        if (!t.done && t.prog >= t.target) {
+            t.done = true;
+            addFlag(sp, t.day, F_TDONE);
+            masteryUp(sp);
+            sp.sendMessage(Text.literal("Daily Trial complete! Keep going: " + (t.target * 5 / 2) + " total makes it ELITE (big bonus).").formatted(Formatting.GOLD, Formatting.BOLD), false);
+            award(sp, 20, "Daily Trial");
+            checkFull(sp, t);
+        } else if (t.done && !t.elite && t.prog >= t.target * 5 / 2) {
+            t.elite = true;
+            addFlag(sp, t.day, F_TELITE);
+            sp.sendMessage(Text.literal("ELITE Daily Trial!").formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD), false);
+            award(sp, 25, "Elite Trial");
+        } else if (kind != 2) {
+            int goal = t.done ? t.target * 5 / 2 : t.target;
+            if (!t.elite && t.prog * 4 / goal != before * 4 / goal) bar(sp, (t.done ? "Elite trial: " : "Trial: ") + t.prog + "/" + goal, Formatting.AQUA);
         }
     }
 
-    private static void completeTrial(ServerPlayerEntity sp, Trial t) {
-        t.done = true;
-        sp.setAttached(TRIALDAY_ATTACHMENT, t.day);
+    private static void nightProgress(ServerPlayerEntity sp, int amount) {
+        if (amount <= 0 || getPower(sp) == null) return;
+        Trial t = trialOf(sp);
+        int before = t.nProg;
+        t.nProg += amount;
+        if (!t.nDone && t.nProg >= t.nTarget) {
+            t.nDone = true;
+            addFlag(sp, t.day, F_NDONE);
+            masteryUp(sp);
+            sp.sendMessage(Text.literal("Night Hunt complete! Slay " + (t.nTarget * 11 / 5) + " in all before dawn for ELITE.").formatted(Formatting.GOLD, Formatting.BOLD), false);
+            award(sp, 20, "Night Hunt");
+            checkFull(sp, t);
+        } else if (t.nDone && !t.nElite && t.nProg >= t.nTarget * 11 / 5) {
+            t.nElite = true;
+            addFlag(sp, t.day, F_NELITE);
+            sp.sendMessage(Text.literal("ELITE Night Hunt!").formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD), false);
+            award(sp, 25, "Elite Night Hunt");
+        } else if (!t.nElite) {
+            int goal = t.nDone ? t.nTarget * 11 / 5 : t.nTarget;
+            if (t.nProg * 4 / goal != before * 4 / goal) bar(sp, (t.nDone ? "Elite night hunt: " : "Night hunt: ") + t.nProg + "/" + goal, Formatting.DARK_AQUA);
+        }
+    }
+
+    private static int masteryUp(ServerPlayerEntity sp) {
         Integer mc = sp.getAttached(MASTERY_ATTACHMENT);
         int m = (mc == null ? 0 : mc) + 1;
         sp.setAttached(MASTERY_ATTACHMENT, m);
         ServerWorld w = (ServerWorld) sp.getEntityWorld();
-        sp.sendMessage(Text.literal("Daily Trial complete! Mastery " + m + ".").formatted(Formatting.GOLD, Formatting.BOLD), false);
         if (m % 3 == 0) {
             Integer cur = sp.getAttached(BPOINTS_ATTACHMENT);
             sp.setAttached(BPOINTS_ATTACHMENT, (cur == null ? 0 : cur) + 1);
-            sp.sendMessage(Text.literal("Your mastery earns +1 skill point (/power skills).").formatted(Formatting.GREEN), false);
+            sp.sendMessage(Text.literal("Mastery " + m + ": +1 skill point (/power skills).").formatted(Formatting.GREEN), false);
         }
-        if (m % 5 == 0) addPersonalDay(sp, 1, "mastery");
         particles(w, ParticleTypes.TOTEM_OF_UNDYING, pos(sp).add(0, 1, 0), 40, 0.6, 0.3);
         sound(w, pos(sp), SoundEvents.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+        return m;
+    }
+
+    /** Doing the day trial AND the night hunt on the same day is a Full Day: it builds a streak. */
+    private static void checkFull(ServerPlayerEntity sp, Trial t) {
+        if (!t.done || !t.nDone) return;
+        if ((flagsOf(sp, t.day) & F_FULL) != 0) return;
+        addFlag(sp, t.day, F_FULL);
+        Integer last = sp.getAttached(STREAKDAY_ATTACHMENT);
+        Integer st = sp.getAttached(STREAK_ATTACHMENT);
+        int streak = st == null ? 0 : st;
+        if (last != null && last == t.day - 1) streak++;
+        else streak = 1;
+        sp.setAttached(STREAK_ATTACHMENT, streak);
+        sp.setAttached(STREAKDAY_ATTACHMENT, t.day);
+        sp.sendMessage(Text.literal("FULL DAY! Streak: " + streak + " day(s) (+" + Math.min(25, streak) + "% ripeness).").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        award(sp, 10, "Full Day");
+    }
+
+    /** Ripeness fills towards bonus days: every 100 points is one. The streak multiplies it (up to +25%). */
+    private static void award(ServerPlayerEntity sp, int base, String why) {
+        Integer bd = sp.getAttached(DAYBONUS_ATTACHMENT);
+        if (bd != null && bd >= MAX_BONUS_DAYS) return;
+        Integer st = sp.getAttached(STREAK_ATTACHMENT);
+        Integer last = sp.getAttached(STREAKDAY_ATTACHMENT);
+        int cd = calDay(((ServerWorld) sp.getEntityWorld()).getServer());
+        int streak = (st == null || last == null || last < cd - 1) ? 0 : st;
+        double mult = 1.0 + 0.01 * Math.min(25, streak);
+        int pts = (int) Math.round(base * mult);
+        Integer rp = sp.getAttached(RIPE_ATTACHMENT);
+        int ripe = (rp == null ? 0 : rp) + pts;
+        while (ripe >= 100) {
+            ripe -= 100;
+            addPersonalDay(sp, 1, "ripening");
+        }
+        sp.setAttached(RIPE_ATTACHMENT, ripe);
+        sp.sendMessage(Text.literal(why + ": +" + pts + " ripeness (" + ripe + "/100)").formatted(Formatting.LIGHT_PURPLE), false);
     }
 
     private static void addPersonalDay(ServerPlayerEntity sp, int n, String why) {
@@ -7288,8 +7442,13 @@ public class Daypowers implements ModInitializer {
             return;
         }
         sp.setAttached(DAYBONUS_ATTACHMENT, Math.min(MAX_BONUS_DAYS, c + n));
+        long wd = scale(((ServerWorld) sp.getEntityWorld()).getServer()).day;
         sp.sendMessage(Text.literal("Your power ripens from " + why + ": +" + n + " bonus day. Your personal day is now " + scaleFor(sp).day + ".")
                 .formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD), false);
+        if (c + n > wd) {
+            sp.sendMessage(Text.literal("(You can never be further ahead than twice the world day, so " + (c + n - wd) + " bonus day(s) are banked until the world catches up.)")
+                    .formatted(Formatting.GRAY), false);
+        }
     }
 
     private static void trialKill(LivingEntity e, DamageSource src, MinecraftServer server) {
@@ -7301,16 +7460,27 @@ public class Daypowers implements ModInitializer {
             UUID ow = HIT_OWNER.get(e.getUuid());
             if (ow != null) k = server.getPlayerManager().getPlayer(ow);
         }
-        if (k != null) trialProgress(k, 0, 1);
+        if (k == null) return;
+        trialProgress(k, 0, 1);
+        if (k.getEntityWorld() == server.getOverworld() && isNightNow(server)) nightProgress(k, 1);
     }
 
     private static void tickTrials(MinecraftServer server) {
+        boolean night = isNightNow(server);
+        tickBats(server);
         for (ServerPlayerEntity sp : server.getPlayerManager().getPlayerList()) {
             if (getPower(sp) == null || !sp.isAlive() || sp.isSpectator()) continue;
             Trial t = trialOf(sp);
+            if (night && !t.nAnnounced) {
+                t.nAnnounced = true;
+                if (!t.nDone) {
+                    sp.sendMessage(Text.literal("Night falls. NIGHT HUNT: slay " + t.nTarget + " monsters in the dark (overworld) before dawn.").formatted(Formatting.DARK_AQUA, Formatting.BOLD), false);
+                }
+            }
             Vec3d now = pos(sp);
             Vec3d last = TRIAL_POS.put(sp.getUuid(), now);
-            if (t.done || t.kind != 2 || last == null) continue;
+            if (t.kind != 2 || last == null) continue;
+            if (sp.hasVehicle() || sp.isFallFlying()) continue; // on foot only
             double d = Math.hypot(now.x - last.x, now.z - last.z);
             if (d > 25) continue; // teleports do not count
             t.frac += d;
@@ -7327,14 +7497,21 @@ public class Daypowers implements ModInitializer {
         Integer mc = p.getAttached(MASTERY_ATTACHMENT);
         int m = mc == null ? 0 : mc;
         Integer bd = p.getAttached(DAYBONUS_ATTACHMENT);
-        p.sendMessage(Text.literal("=== Daily Trial ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
-        if (t.done) {
-            p.sendMessage(Text.literal("Today's trial is done. A new one arrives at dawn.").formatted(Formatting.GREEN), false);
-        } else {
-            p.sendMessage(Text.literal(trialText(t) + "  (" + t.prog + "/" + t.target + ")").formatted(Formatting.AQUA), false);
-        }
-        p.sendMessage(Text.literal("Mastery " + m + ": next skill point in " + (3 - m % 3) + " trial(s), next bonus day in " + (5 - m % 5)
-                + " trial(s). Bonus days so far: " + (bd == null ? 0 : bd) + "/" + MAX_BONUS_DAYS + ". Slaying a structure guardian also gives +1 day.").formatted(Formatting.GRAY), false);
+        Integer rp = p.getAttached(RIPE_ATTACHMENT);
+        Integer st = p.getAttached(STREAK_ATTACHMENT);
+        Integer last = p.getAttached(STREAKDAY_ATTACHMENT);
+        int cd = calDay(src.getServer());
+        int streak = (st == null || last == null || last < cd - 1) ? 0 : st;
+        long wd = scale(src.getServer()).day;
+        p.sendMessage(Text.literal("=== Daily Trial & Night Hunt ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        String d1 = t.done ? (t.elite ? "ELITE done" : "done, elite at " + (t.target * 5 / 2) + ": " + t.prog) : t.prog + "/" + t.target;
+        p.sendMessage(Text.literal("Day: " + trialText(t) + "  (" + d1 + ")").formatted(t.done ? Formatting.GREEN : Formatting.AQUA), false);
+        String d2 = t.nDone ? (t.nElite ? "ELITE done" : "done, elite at " + (t.nTarget * 11 / 5) + ": " + t.nProg) : t.nProg + "/" + t.nTarget;
+        p.sendMessage(Text.literal("Night: slay " + t.nTarget + " monsters between dusk and dawn  (" + d2 + ")").formatted(t.nDone ? Formatting.GREEN : Formatting.DARK_AQUA), false);
+        p.sendMessage(Text.literal("Ripeness " + (rp == null ? 0 : rp) + "/100 -> +1 bonus day.  Streak: " + streak + " full day(s) (+" + Math.min(25, streak) + "%).  Bonus days: "
+                + (bd == null ? 0 : bd) + "/" + MAX_BONUS_DAYS + " (world day " + wd + ", you can be at most twice that).").formatted(Formatting.LIGHT_PURPLE), false);
+        p.sendMessage(Text.literal("Points: trial 20, elite trial 25, night hunt 20, elite night 25, full day 10 = 100 = one bonus day. A guardian kill is +1 day. Mastery " + m
+                + ": a skill point every 3 completions. Perfect play, every single day, is the only way to reach day 100 by world day 50.").formatted(Formatting.GRAY), false);
         return 1;
     }
 
@@ -8219,7 +8396,13 @@ public class Daypowers implements ModInitializer {
             new Rename("Execution", "exposure", 4, "Reaper's Execution"),
             new Rename("Surge", "tempest", 3, "Storm Surge"),
             new Rename("Chain Lightning", "conductor", 3, "Conductor Chain"),
-            new Rename("Thunder Dash", "momentum", 4, "Lightning Rush"));
+            new Rename("Thunder Dash", "momentum", 4, "Lightning Rush"),
+            new Rename("Gravity Anchor", "step", 4, "Singularity Tether"),
+            new Rename("Gravity Repel", "step", 4, "Levitation Field"),
+            new Rename("Gravity Grip", "red", 4, "Singularity Grip"),
+            new Rename("Bat Form", "nightform", 4, "Vampire Lord"),
+            new Rename("Phoenix Wings", "wings", 4, "Phoenix Ascendant"),
+            new Rename("Hunter's Pounce", "pounce", 4, "Apex Pounce"));
 
     /** The name an ability shows once its skills are high enough (display only). */
     private static String dispName(LivingEntity o, Ability a) {
@@ -8307,6 +8490,706 @@ public class Daypowers implements ModInitializer {
         return true;
     }
 
+    // ---------------------------------------------------------- mobility: skill-gated abilities
+    private static final Map<String, String> SKILL_GATED = Map.of("Bat Form", "nightform", "Phoenix Wings", "wings", "Hunter's Pounce", "pounce");
+
+    private static int slotOf(Power pw, String name) {
+        List<Ability> l = KITS.get(pw);
+        for (int i = 0; i < l.size(); i++) if (l.get(i).name().equals(name)) return i;
+        return 0;
+    }
+
+    // ---- flight shared by Bat Form and Phoenix Wings
+    private static final Set<UUID> FLY_GRANTED = new HashSet<>();
+    private static final Map<UUID, Boolean> FLY_HAD = new HashMap<>();
+
+    private static boolean startFlight(LivingEntity o, ServerWorld w, String label, int dur, float speed, TickFn fn, Runnable extraEnd) {
+        if (!(o instanceof ServerPlayerEntity sp)) return false;
+        UUID id = sp.getUuid();
+        if (FLY_GRANTED.contains(id)) {
+            bar(o, "You are already in flight.", Formatting.RED);
+            return false;
+        }
+        var pa = sp.getAbilities();
+        FLY_HAD.put(id, pa.allowFlying);
+        FLY_GRANTED.add(id);
+        pa.allowFlying = true;
+        pa.flying = true;
+        pa.setFlySpeed(speed);
+        sp.sendAbilitiesUpdate();
+        launch(sp, new Vec3d(0, 0.6, 0));
+        startActive(o, w, label, dur, fn, () -> {
+            endFlight(sp);
+            extraEnd.run();
+        });
+        return true;
+    }
+
+    private static void endFlight(ServerPlayerEntity sp) {
+        UUID id = sp.getUuid();
+        if (!FLY_GRANTED.remove(id)) return;
+        boolean had = Boolean.TRUE.equals(FLY_HAD.remove(id));
+        var pa = sp.getAbilities();
+        if (!had) {
+            pa.allowFlying = false;
+            pa.flying = false;
+        }
+        pa.setFlySpeed(0.05f);
+        sp.sendAbilitiesUpdate();
+        fx(sp, StatusEffects.SLOW_FALLING, 1, ticks(6));
+    }
+
+    /** Safety net: if a flight effect vanished without cleaning up, take the wings away. */
+    private static void tickBats(MinecraftServer server) {
+        if (TICK % 1200 == 0) ENV_CACHE.entrySet().removeIf(en -> TICK - (Long) en.getValue()[0] > 400L);
+        tickEnv(server);
+        if (FLY_GRANTED.isEmpty()) return;
+        for (UUID id : new ArrayList<>(FLY_GRANTED)) {
+            ServerPlayerEntity sp = server.getPlayerManager().getPlayer(id);
+            if (sp == null) {
+                FLY_GRANTED.remove(id);
+                FLY_HAD.remove(id);
+                continue;
+            }
+            boolean running = false;
+            for (Active a : ACTIVES) {
+                if (a.owner.equals(id) && (a.label.equals("Bat Form") || a.label.equals("Phoenix Wings"))) running = true;
+            }
+            if (!running) endFlight(sp);
+        }
+    }
+
+    private static boolean lcBat(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int nf = skill(o, "nightform");
+        long tod = w.getTimeOfDay() % 24000L;
+        boolean night = tod >= 12500L && tod < 23500L;
+        int dur = ticks(lerp(6, 10, p) * (1.0 + 0.12 * nf) * (night ? 1.8 : 1.0));
+        double flat = lerp(8, 60, p) * (1.0 + 0.15 * nf) * (night ? 1.3 : 1.0);
+        double frac = lerp(0.01, 0.04, p);
+        float spd = (float) lerp(0.08, 0.13, p);
+        boolean ok = startFlight(o, w, "Bat Form", dur, spd, (owner, world, el) -> {
+            Vec3d c = mid(owner);
+            if (el % 2 == 0) {
+                particles(world, ParticleTypes.SMOKE, c, 8, 0.6, 0.02);
+                particles(world, ParticleTypes.SQUID_INK, c, 3, 0.5, 0.02);
+            }
+            if (el % 12 == 0) sound(world, pos(owner), SoundEvents.ENTITY_BAT_LOOP, 0.8f, 1.2f);
+            if (el % 10 == 5) {
+                int fed = 0;
+                for (LivingEntity e : foesAt(owner, world, c, 3.2)) {
+                    hurtP(world, owner, e, flat, frac, "Bat Bite");
+                    particles(world, ParticleTypes.DAMAGE_INDICATOR, mid(e), 4, 0.3, 0.1);
+                    if (fed++ < 3) owner.heal((float) (flat * (night ? 0.5 : 0.35)));
+                }
+            }
+        }, () -> {
+            particles(w, ParticleTypes.SMOKE, mid(o), 40, 0.8, 0.1);
+            sound(w, pos(o), SoundEvents.ENTITY_BAT_TAKEOFF, 1.5f, 0.6f);
+        });
+        if (ok) {
+            fx(o, StatusEffects.INVISIBILITY, 1, dur + 10);
+            fx(o, StatusEffects.NIGHT_VISION, 1, dur + 40);
+            fx(o, StatusEffects.RESISTANCE, lerpI(1, 2, p), dur);
+            particles(w, ParticleTypes.SMOKE, mid(o), 60, 0.8, 0.2);
+            sound(w, pos(o), SoundEvents.ENTITY_BAT_TAKEOFF, 1.8f, 0.5f);
+            bar(o, night ? "The night swells your wings." : "You dissolve into bats.", Formatting.DARK_PURPLE);
+        }
+        return ok;
+    }
+
+    private static boolean fbWings(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int wg = skill(o, "wings");
+        long todW = w.getTimeOfDay() % 24000L;
+        double dn = todW < 12000L ? 1.25 : (todW >= 13000L && todW < 23000L ? 0.7 : 1.0);
+        int dur = ticks(lerp(5, 8, p) * (1.0 + 0.12 * wg) * dn);
+        double flat = lerp(10, 75, p) * (1.0 + 0.15 * wg) * dn;
+        double frac = lerp(0.01, 0.04, p);
+        float spd = (float) lerp(0.075, 0.12, p);
+        boolean ok = startFlight(o, w, "Phoenix Wings", dur, spd, (owner, world, el) -> {
+            Vec3d at = pos(owner);
+            particles(world, ParticleTypes.FLAME, at.add(0, 0.8, 0), 6, 0.7, 0.05);
+            if (el % 2 == 0) particles(world, ParticleTypes.LAVA, at.add(0, 0.5, 0), 2, 0.6, 0.0);
+            if (el % 8 == 4) {
+                for (LivingEntity e : foesAt(owner, world, at.add(0, -1.5, 0), 5.0)) {
+                    hurtP(world, owner, e, flat, frac, "Phoenix Wings");
+                    e.setOnFireFor(5);
+                }
+                ring(world, ParticleTypes.FLAME, at.add(0, -1.0, 0), 4.0, 20);
+            }
+        }, () -> {
+            Vec3d at = pos(o);
+            for (LivingEntity e : foesAt(o, w, at, 7.0)) {
+                hurtP(w, o, e, flat * 1.2, frac * 1.5, "Phoenix Wings");
+                e.setOnFireFor(6);
+                pushAway(e, at, 1.0);
+            }
+            ring(w, ParticleTypes.FLAME, at.add(0, 0.4, 0), 7.0, 40);
+            sound(w, at, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 1.0f, 1.0f);
+        });
+        if (ok) {
+            fx(o, StatusEffects.FIRE_RESISTANCE, 1, dur + 80);
+            sound(w, pos(o), SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.5f, 1.3f);
+            particles(w, ParticleTypes.FLAME, mid(o), 60, 0.8, 0.2);
+            bar(o, dn > 1.0 ? "Wings of flame, fed by the sun!" : (dn < 1.0 ? "Wings of flame, guttering in the dark." : "Wings of flame!"), Formatting.GOLD);
+        }
+        return ok;
+    }
+
+    private static boolean mkPounce(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int pn = skill(o, "pounce");
+        LivingEntity t = lookTarget(o, w, lerp(30, 50, p));
+        if (t == null) {
+            bar(o, "No prey in sight.", Formatting.RED);
+            return false;
+        }
+        double flat = lerp(20, 150, p) * (1.0 + 0.15 * pn);
+        double frac = lerp(0.03, 0.09, p);
+        boolean marked = isMarked(o.getUuid(), t.getUuid());
+        Vec3d to = mid(t).subtract(mid(o));
+        double d = to.length();
+        launch(o, to.normalize().multiply(Math.min(3.0, 0.8 + d * 0.14)).add(0, 0.3, 0));
+        fx(o, StatusEffects.SLOW_FALLING, 1, ticks(4));
+        fx(o, StatusEffects.RESISTANCE, 3, ticks(1.5));
+        sound(w, pos(o), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.4f, 0.7f);
+        boolean[] hit = {false};
+        startActive(o, w, "Hunter's Pounce", ticks(1.6), (owner, world, el) -> {
+            particles(world, ParticleTypes.CRIT, mid(owner), 6, 0.3, 0.1);
+            if (hit[0] || !t.isAlive()) return;
+            if (owner.squaredDistanceTo(t) < 6.5) {
+                hit[0] = true;
+                double mult = marked ? 1.6 : 1.0;
+                hurtP(world, owner, t, flat * mult, frac * mult, "Hunter's Pounce");
+                launch(owner, new Vec3d(0, 0.25, 0));
+                ring(world, ParticleTypes.CRIT, pos(t).add(0, 0.6, 0), 2.5, 20);
+                sound(world, pos(t), SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, 1.5f, 0.8f);
+                if (!t.isAlive()) {
+                    readyArr(owner.getUuid())[slotOf(Power.MARK, "Hunter's Pounce")] = TICK;
+                    bar(owner, "Clean kill: Pounce ready again!", Formatting.GOLD);
+                }
+            }
+        }, () -> { });
+        return true;
+    }
+
+    // ---- gravity: tethers and grip
+    private static final Map<UUID, String> TETHERS = new HashMap<>();
+
+    private static boolean gvAnchor(LivingEntity o, ServerWorld w, Scale s) {
+        return gvTether(o, w, s, true);
+    }
+
+    private static boolean gvRepel(LivingEntity o, ServerWorld w, Scale s) {
+        return gvTether(o, w, s, false);
+    }
+
+    private static boolean gvTether(LivingEntity o, ServerWorld w, Scale s, boolean attract) {
+        UUID id = o.getUuid();
+        String label = attract ? "Gravity Anchor" : "Gravity Repel";
+        String cur = TETHERS.get(id);
+        cancelActives(id, "Gravity Anchor");
+        cancelActives(id, "Gravity Repel");
+        if (cur != null && cur.equals(label)) {
+            bar(o, "Tether released.", Formatting.GRAY);
+            return false;
+        }
+        double p = s.p;
+        int step = skill(o, "step");
+        double range = lerp(35, 60, p);
+        LivingEntity t = lookTarget(o, w, range);
+        Vec3d fixedTmp = null;
+        if (t == null) {
+            Vec3d c = lookPoint(o, w, range);
+            if (c.distanceTo(o.getEyePos()) > range - 0.7) {
+                bar(o, "Nothing to anchor to.", Formatting.RED);
+                return false;
+            }
+            fixedTmp = c;
+        }
+        final Vec3d anchorPt = fixedTmp;
+        boolean heavy = t != null && (t.getCommandTags().contains(BOSS_TAG) || t.getCommandTags().contains(FINAL_TAG));
+        double[] rest = {attract ? (t != null ? 3.0 : 2.2) : lerp(5, 8, p)};
+        double k = lerp(1.0, 1.7, p) * (1.0 + 0.08 * step);
+        int dur = ticks(lerp(7, 12, p) * (1.0 + 0.1 * step));
+        double flat = lerp(10, 70, p) * (1.0 + 0.15 * step + 0.1 * skill(o, attract ? "blue" : "red"));
+        double frac = lerp(0.02, 0.06, p);
+        Vec3d first = t != null ? mid(t) : anchorPt;
+        double maxLen = o.getEyePos().distanceTo(first) + 14.0;
+        if (t != null) {
+            alert(t, o, label);
+            hurtP(w, o, t, flat * wmul(t), frac, label);
+        }
+        TETHERS.put(id, label);
+        fx(o, StatusEffects.SLOW_FALLING, 1, dur + 60);
+        sound(w, pos(o), SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, 1.2f, attract ? 0.8f : 1.5f);
+        boolean[] dead = {false};
+        startActive(o, w, label, dur, (owner, world, el) -> {
+            if (dead[0]) return;
+            Vec3d a;
+            if (t != null) {
+                if (!t.isAlive() || t.getEntityWorld() != world) {
+                    dead[0] = true;
+                    bar(owner, "The anchor is gone.", Formatting.GRAY);
+                    return;
+                }
+                a = mid(t);
+            } else {
+                a = anchorPt;
+            }
+            Vec3d me = mid(owner);
+            Vec3d to = a.subtract(me);
+            double d = to.length();
+            if (d < 0.05) return;
+            if (d > maxLen) {
+                dead[0] = true;
+                bar(owner, "The tether snaps.", Formatting.GRAY);
+                return;
+            }
+            Vec3d dir = to.multiply(1.0 / d);
+            if (owner.isSneaking()) rest[0] = Math.max(1.6, rest[0] - 0.1);
+            double err = d - rest[0];
+            Vec3d vel = null;
+            if (attract) {
+                vel = dir.multiply(Math.max(-0.4, Math.min(k, err * 0.28)));
+            } else if (err < 1.2) {
+                vel = dir.multiply(Math.max(-k, Math.min(0.0, err * 0.35)));
+            }
+            if (owner.isSprinting()) {
+                Vec3d lk = owner.getRotationVec(1.0F).multiply(0.5 + 0.3 * p);
+                vel = (vel == null ? Vec3d.ZERO : vel).add(lk);
+            }
+            if (vel != null) {
+                if (vel.length() > 2.4) vel = vel.normalize().multiply(2.4);
+                launch(owner, vel);
+            }
+            if (t != null && !heavy && el % 2 == 0) {
+                if (attract && d > 3.5) push(t, dir.multiply(-0.22));
+                else if (!attract && d < rest[0] + 2) push(t, dir.multiply(0.2));
+            }
+            if (t != null && el % 20 == 10) hurtP(world, owner, t, flat * 0.25 * wmul(t), frac * 0.3, label);
+            if (el % 3 == 0) line(world, attract ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.END_ROD, me, a, 0.7);
+            if (el % 6 == 0) ring(world, attract ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.END_ROD, a, 1.2, 10);
+            if (el % 20 == 0) fx(owner, StatusEffects.SLOW_FALLING, 1, 60);
+        }, () -> {
+            TETHERS.remove(id);
+            fx(o, StatusEffects.SLOW_FALLING, 1, ticks(4));
+        });
+        return true;
+    }
+
+    private static final Set<UUID> GRIP_LIVE = new HashSet<>();
+    private static final Set<UUID> GRIP_FLING = new HashSet<>();
+
+    private static boolean gvGrip(LivingEntity o, ServerWorld w, Scale s) {
+        UUID id = o.getUuid();
+        if (GRIP_LIVE.contains(id)) {
+            GRIP_FLING.add(id);
+            bar(o, "Throw!", Formatting.GOLD);
+            return false;
+        }
+        double p = s.p;
+        LivingEntity t = lookTarget(o, w, lerp(20, 40, p));
+        if (t == null) {
+            bar(o, "No target in range.", Formatting.RED);
+            return false;
+        }
+        if (t.getCommandTags().contains(BOSS_TAG) || t.getCommandTags().contains(FINAL_TAG)) {
+            bar(o, "It is too massive to grip.", Formatting.RED);
+            return false;
+        }
+        int sk = skill(o, "red") + skill(o, "blue");
+        double flat = lerp(16, 110, p) * (1.0 + 0.12 * sk);
+        double frac = lerp(0.03, 0.09, p) * (1.0 + 0.1 * sk);
+        double hitR = lerp(2.5, 4.0, p);
+        int hold = ticks(lerp(4, 7, p));
+        GRIP_LIVE.add(id);
+        GRIP_FLING.remove(id);
+        boolean[] flung = {false};
+        boolean[] done = {false};
+        int[] at = {0};
+        Set<UUID> struck = new HashSet<>();
+        struck.add(t.getUuid());
+        alert(t, o, "Gravity Grip");
+        sound(w, pos(t), SoundEvents.ENTITY_EVOKER_CAST_SPELL, 1.2f, 0.5f);
+        Runnable impact = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            if (!t.isAlive()) return;
+            Vec3d c = pos(t);
+            WEIGHED.put(t.getUuid(), TICK + 80);
+            hurtP(w, o, t, flat * 1.4 * wmul(t), frac * 1.4 * wmul(t), "Gravity Grip");
+            for (LivingEntity e : foesAt(o, w, c, hitR + 1.0)) {
+                if (e == t) continue;
+                hurtP(w, o, e, flat * 0.5, frac * 0.5, "Gravity Grip");
+                pushAway(e, c, 1.2);
+            }
+            ring(w, ParticleTypes.EXPLOSION, c.add(0, 0.3, 0), hitR, 24);
+            sound(w, c, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 1.2f, 0.7f);
+        };
+        startActive(o, w, "Gravity Grip", hold + 45, (owner, world, el) -> {
+            if (done[0] || !t.isAlive()) return;
+            if (!flung[0]) {
+                if (el >= hold || GRIP_FLING.contains(id)) {
+                    flung[0] = true;
+                    at[0] = (int) el;
+                    launch(t, owner.getRotationVec(1.0F).multiply(2.6).add(0, 0.12, 0));
+                    sound(world, pos(t), SoundEvents.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.4f, 0.5f);
+                    return;
+                }
+                double dist = owner.isSneaking() ? 3.0 : 5.5;
+                Vec3d hp = owner.getEyePos().add(owner.getRotationVec(1.0F).multiply(dist)).subtract(0, 0.8, 0);
+                Vec3d mv = hp.subtract(mid(t)).multiply(0.45);
+                if (mv.length() > 1.8) mv = mv.normalize().multiply(1.8);
+                launch(t, mv);
+                particles(world, ParticleTypes.REVERSE_PORTAL, mid(t), 6, 0.4, 0.1);
+                if (el % 20 == 10) hurtP(world, owner, t, flat * 0.1 * wmul(t), frac * 0.08, "Gravity Grip");
+            } else {
+                particles(world, ParticleTypes.PORTAL, mid(t), 6, 0.3, 0.1);
+                for (LivingEntity e : foesAt(owner, world, mid(t), hitR)) {
+                    if (e == t || !struck.add(e.getUuid())) continue;
+                    WEIGHED.put(e.getUuid(), TICK + 80);
+                    hurtP(world, owner, e, flat * 0.6 * wmul(e), frac * 0.6 * wmul(e), "Gravity Grip");
+                    push(e, t.getVelocity().multiply(0.7).add(0, 0.3, 0));
+                }
+                if (el - at[0] > 3 && (t.isOnGround() || t.horizontalCollision)) impact.run();
+            }
+        }, () -> {
+            GRIP_LIVE.remove(id);
+            GRIP_FLING.remove(id);
+            if (flung[0]) impact.run();
+        });
+        return true;
+    }
+
+    // ---------------------------------------------------------- environment
+    private record Env(double mul, String label, String title) {}
+
+    private static final class EnvAcc {
+        double mul = 1.0;
+        double bestAbs = 0.0;
+        String label = "";
+        String title = "";
+
+        double keep = 1.0;
+
+        void add(double f, String why, String boost) {
+            if (f < 1.0) f = 1.0 - (1.0 - f) * keep;
+            if (Math.abs(f - 1.0) < 1.0E-9) return;
+            mul *= f;
+            if (Math.abs(f - 1.0) > bestAbs) {
+                bestAbs = Math.abs(f - 1.0);
+                label = why + " (" + (f >= 1.0 ? "+" : "-") + Math.round(Math.abs(f - 1.0) * 100) + "%)";
+                title = f >= 1.0 ? boost : "Out of Its Element";
+            }
+        }
+
+        Env done() {
+            return new Env(Math.max(0.75, Math.min(1.3, mul)), label, title);
+        }
+    }
+
+    private static final Map<UUID, Object[]> ENV_CACHE = new HashMap<>();
+    private static final Map<UUID, String> ENV_SEEN = new HashMap<>();
+
+    private static final Map<Power, String> ENV_HINT = Map.ofEntries(
+            Map.entry(Power.FIREBALL, "Stronger in the Nether and in scorched deserts and badlands. Weaker in oceans and rivers, in the rain and underwater."),
+            Map.entry(Power.JOHNNY, "Stronger in villages, pillager outposts and woodland mansions. Weaker in the Deep Dark, where the silence unnerves him."),
+            Map.entry(Power.TIMESTOP, "Stronger in the End, in Ancient Cities, the Deep Dark and strongholds, where time is thin. Weaker in the churning Nether."),
+            Map.entry(Power.DOMAIN, "Stronger in the Deep Dark, Ancient Cities, dark forests, mansions and mineshafts. Weaker over open water and on high peaks."),
+            Map.entry(Power.REWIND, "Stronger in Ancient Cities, Trial Chambers, strongholds and old desert and jungle ruins, where the past lingers."),
+            Map.entry(Power.BLINK, "Stronger in the End and on mountains. Weaker in water and in swamps."),
+            Map.entry(Power.GRAVITY, "Stronger high in the sky, on mountains and in the End. Weaker in oceans and rivers."),
+            Map.entry(Power.LEECH, "Stronger in swamps, jungles and lush caves, where life is thick. Weaker in the Nether, the End and deserts."),
+            Map.entry(Power.MARK, "Stronger in forests, taiga, savannas and pillager outposts. Weaker in the Nether and over water."),
+            Map.entry(Power.SURGE, "Stronger in thunderstorms, in the rain and on mountains. Weaker in the Nether, the End and deep underground."));
+
+    private static boolean inStruct(ServerWorld w, BlockPos bp, RegistryKey<Structure>... keys) {
+        try {
+            for (RegistryKey<Structure> k : keys) {
+                StructureStart st = w.getStructureAccessor().getStructureContaining(bp, entry -> entry.matchesKey(k));
+                if (st != null && st.hasChildren()) return true;
+            }
+        } catch (Exception ex) {
+            // structure lookups can fail in unloaded chunks; treat as "not inside"
+        }
+        return false;
+    }
+
+    private static Env computeEnv(LivingEntity o, ServerWorld w, Power pw) {
+        BlockPos bp = o.getBlockPos();
+        RegistryEntry<Biome> b = w.getBiome(bp);
+        boolean nether = w.getRegistryKey() == World.NETHER;
+        boolean end = w.getRegistryKey() == World.END;
+        boolean ocean = b.isIn(BiomeTags.IS_OCEAN) || b.isIn(BiomeTags.IS_RIVER);
+        boolean mountain = b.isIn(BiomeTags.IS_MOUNTAIN);
+        boolean swamp = b.matchesKey(BiomeKeys.SWAMP) || b.matchesKey(BiomeKeys.MANGROVE_SWAMP);
+        boolean deepDark = b.matchesKey(BiomeKeys.DEEP_DARK);
+        boolean desert = b.matchesKey(BiomeKeys.DESERT) || b.isIn(BiomeTags.IS_BADLANDS);
+        boolean thunder = !nether && !end && w.isThundering();
+        boolean sky = w.isSkyVisible(bp);
+        boolean rain = !nether && !end && w.isRaining() && sky;
+        EnvAcc e = new EnvAcc();
+        e.keep = Math.max(0.0, 1.0 - 0.2 * skill(o, "adapt"));
+        switch (pw) {
+            case FIREBALL -> {
+                if (nether) e.add(1.25, "The Nether's heat", "Nether-Forged");
+                if (desert) e.add(1.12, "Scorched land", "Sun-Scorched");
+                if (ocean) e.add(0.85, "Water douses flame", "");
+                if (rain) e.add(0.9, "Rain", "");
+                if (o.isSubmergedInWater()) e.add(0.75, "Underwater", "");
+            }
+            case JOHNNY -> {
+                if (inStruct(w, bp, StructureKeys.VILLAGE_PLAINS, StructureKeys.VILLAGE_DESERT, StructureKeys.VILLAGE_SAVANNA, StructureKeys.VILLAGE_SNOWY, StructureKeys.VILLAGE_TAIGA)) e.add(1.15, "Home turf: a village", "Village Champion");
+                if (inStruct(w, bp, StructureKeys.PILLAGER_OUTPOST, StructureKeys.MANSION)) e.add(1.12, "Among his kin", "Raider-Lord");
+                if (deepDark) e.add(0.88, "The silence unnerves him", "");
+            }
+            case TIMESTOP -> {
+                if (end) e.add(1.2, "Time is thin in the End", "Void-Touched");
+                if (deepDark || inStruct(w, bp, StructureKeys.ANCIENT_CITY)) e.add(1.12, "Time stands still here", "Stillborn");
+                if (inStruct(w, bp, StructureKeys.STRONGHOLD)) e.add(1.1, "An old, quiet place", "Vault-Keeper");
+                if (nether) e.add(0.9, "Time churns in the Nether", "");
+            }
+            case DOMAIN -> {
+                if (deepDark || inStruct(w, bp, StructureKeys.ANCIENT_CITY)) e.add(1.2, "A domain loves the deep dark", "Deep-Domain");
+                if (b.matchesKey(BiomeKeys.DARK_FOREST)) e.add(1.12, "The gloomy canopy", "Gloom-Bound");
+                if (inStruct(w, bp, StructureKeys.MANSION)) e.add(1.12, "Walls to close around", "Hall-Haunter");
+                if (inStruct(w, bp, StructureKeys.MINESHAFT)) e.add(1.08, "Tight tunnels", "Tunnel-Tyrant");
+                if (ocean) e.add(0.88, "Open water cannot be enclosed", "");
+                if (mountain) e.add(0.92, "Too much open sky", "");
+            }
+            case REWIND -> {
+                if (inStruct(w, bp, StructureKeys.ANCIENT_CITY)) e.add(1.15, "Ancient echoes", "Echo-Keeper");
+                if (inStruct(w, bp, StructureKeys.TRIAL_CHAMBERS)) e.add(1.12, "Trial chambers remember", "Trial-Worn");
+                if (inStruct(w, bp, StructureKeys.STRONGHOLD)) e.add(1.1, "A stronghold's long memory", "Vault-Keeper");
+                if (inStruct(w, bp, StructureKeys.DESERT_PYRAMID, StructureKeys.JUNGLE_PYRAMID)) e.add(1.1, "Old ruins remember", "Ruin-Reader");
+            }
+            case BLINK -> {
+                if (end) e.add(1.2, "The End bends space", "Void-Walker");
+                if (mountain) e.add(1.08, "Thin air, long sightlines", "Peak-Skipper");
+                if (ocean || o.isSubmergedInWater()) e.add(0.85, "Water drags at the rift", "");
+                if (swamp) e.add(0.9, "Mud and mire", "");
+            }
+            case GRAVITY -> {
+                if (bp.getY() >= 140 && !nether) e.add(1.12, "High air, loose gravity", "Sky-Bound");
+                if (mountain) e.add(1.08, "Mountain heights", "Peak-Bound");
+                if (end) e.add(1.1, "The void pulls", "Void-Bound");
+                if (ocean) e.add(0.88, "Water buoys everything", "");
+            }
+            case LEECH -> {
+                if (swamp) e.add(1.15, "The bog teems with life", "Bog-Fattened");
+                if (b.isIn(BiomeTags.IS_JUNGLE) || b.matchesKey(BiomeKeys.LUSH_CAVES)) e.add(1.12, "Thick, living green", "Jungle-Gorged");
+                if (nether) e.add(0.88, "Little life to drink", "");
+                if (end) e.add(0.9, "A barren void", "");
+                if (desert) e.add(0.92, "Sparse life", "");
+            }
+            case MARK -> {
+                if (b.isIn(BiomeTags.IS_FOREST) || b.isIn(BiomeTags.IS_TAIGA)) e.add(1.1, "Hunting grounds", "Woodland Stalker");
+                if (b.isIn(BiomeTags.IS_SAVANNA)) e.add(1.1, "Long sightlines", "Plains-Stalker");
+                if (inStruct(w, bp, StructureKeys.PILLAGER_OUTPOST)) e.add(1.1, "A watchtower's view", "Lookout-Lord");
+                if (nether) e.add(0.9, "Low ceilings, no sightlines", "");
+                if (ocean) e.add(0.9, "Nothing to stalk on the water", "");
+            }
+            case SURGE -> {
+                if (thunder) e.add(1.28, "A thunderstorm rages", "Storm-Crowned");
+                else if (rain) e.add(1.1, "Rain in the air", "Rain-Caller");
+                if (mountain) e.add(1.1, "Peaks draw the lightning", "Peak-Caller");
+                if (nether || end) e.add(0.88, "No sky to call from", "");
+                else if (!sky && bp.getY() < 20) e.add(0.92, "Deep underground", "");
+            }
+            default -> { }
+        }
+        return e.done();
+    }
+
+    private static Env envOf(LivingEntity o, Power pw) {
+        Object[] c = ENV_CACHE.get(o.getUuid());
+        if (c != null && TICK - (Long) c[0] < 40L) return (Env) c[1];
+        if (!(o.getEntityWorld() instanceof ServerWorld w)) return new Env(1.0, "", "");
+        Env e = computeEnv(o, w, pw);
+        ENV_CACHE.put(o.getUuid(), new Object[]{TICK, e});
+        return e;
+    }
+
+    /** Power damage multiplier from where the attacker stands. The castle guardians and the final bosses are always at full strength. */
+    private static double envMul(LivingEntity o) {
+        if (o.getCommandTags().contains(FINAL_TAG) || o.getCommandTags().contains("dp_castle")) return 1.0;
+        BossInfo bi = BOSSES.get(o.getUuid());
+        Power pw = null;
+        if (bi != null) pw = bi.pw();
+        else if (o instanceof ServerPlayerEntity sp) pw = getPower(sp);
+        if (pw == null) return 1.0;
+        return envOf(o, pw).mul();
+    }
+
+    private static String envBossTitle(MobEntity m, ServerWorld w, Power pw) {
+        try {
+            Env e = computeEnv(m, w, pw);
+            if (e.mul() >= 1.1 && !e.title().isEmpty()) return ", " + e.title();
+            if (e.mul() <= 0.9) return ", Out of Its Element";
+        } catch (Exception ex) {
+            LOGGER.warn("Could not work out a boss environment title", ex);
+        }
+        return "";
+    }
+
+    private static void tickEnv(MinecraftServer server) {
+        for (ServerPlayerEntity sp : server.getPlayerManager().getPlayerList()) {
+            Power pw = getPower(sp);
+            if (pw == null || !sp.isAlive() || sp.isSpectator()) continue;
+            Env e = envOf(sp, pw);
+            String prev = ENV_SEEN.put(sp.getUuid(), e.label());
+            if (prev == null && e.label().isEmpty()) continue;
+            if (e.label().equals(prev)) continue;
+            if (e.label().isEmpty()) bar(sp, "Your power feels ordinary here.", Formatting.GRAY);
+            else bar(sp, "Environment: " + e.label() + " to power damage", e.mul() >= 1.0 ? Formatting.GREEN : Formatting.RED);
+        }
+    }
+
+    private static int envCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) return 0;
+        Env e = computeEnv(p, (ServerWorld) p.getEntityWorld(), pw);
+        p.sendMessage(Text.literal("=== Environment: " + pw.display + " ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        p.sendMessage(Text.literal(ENV_HINT.getOrDefault(pw, "")).formatted(Formatting.GRAY), false);
+        p.sendMessage(Text.literal(e.label().isEmpty() ? "Right here your power is at its ordinary strength."
+                : "Right now: " + e.label() + ". Power damage x" + String.format(Locale.ROOT, "%.2f", e.mul()) + ".")
+                .formatted(e.mul() >= 1.0 ? Formatting.GREEN : Formatting.RED), false);
+        p.sendMessage(Text.literal("Natural bosses feel it too (a boss at home earns a title). The castle guardians and the final bosses are always at full strength. Phoenix Wings also likes the day. The Adaptation skill softens or removes the penalties.")
+                .formatted(Formatting.DARK_GRAY), false);
+        return 1;
+    }
+
+    // ---------------------------------------------------------- balance additions
+    private static boolean dmBladeward(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int dur = ticks(lerp(7, 11, p));
+        double flat = lerp(6, 40, p);
+        double frac = lerp(0.005, 0.02, p);
+        fx(o, StatusEffects.RESISTANCE, lerpI(1, 3, p), dur);
+        sound(w, pos(o), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.2f, 1.3f);
+        startActive(o, w, "Bladeward", dur, (owner, world, el) -> {
+            Vec3d c = pos(owner).add(0, 1.0, 0);
+            double ang = el * 0.5;
+            for (int i = 0; i < 4; i++) {
+                double a = ang + i * Math.PI / 2.0;
+                Vec3d bp2 = c.add(Math.cos(a) * 2.6, Math.sin(el * 0.3 + i) * 0.5, Math.sin(a) * 2.6);
+                particles(world, ParticleTypes.SWEEP_ATTACK, bp2, 1, 0.0, 0.0);
+                particles(world, ParticleTypes.CRIT, bp2, 3, 0.2, 0.1);
+            }
+            for (Entity x : world.getOtherEntities(owner, Box.of(c, 9.0, 6.0, 9.0),
+                    pr -> pr instanceof ProjectileEntity pe && pe.getOwner() != owner && !(pe.getOwner() != null && isAlly(owner, pe.getOwner())))) {
+                particles(world, ParticleTypes.CRIT, mid(x), 6, 0.2, 0.2);
+                x.discard();
+            }
+            if (el % 5 == 0) {
+                for (LivingEntity e : foesAt(owner, world, c, 4.2)) {
+                    chipP(world, owner, e, flat, frac, "Bladeward");
+                    pushAway(e, pos(owner), 0.45);
+                }
+            }
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean blSlip(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int dur = ticks(lerp(8, 12, p));
+        int max = lerpI(2, 4, p);
+        double flat = lerp(8, 50, p);
+        double frac = lerp(0.02, 0.06, p);
+        float[] last = {o.getHealth()};
+        int[] used = {0};
+        long[] lastAt = {0L};
+        fx(o, StatusEffects.SPEED, 2, dur);
+        sound(w, pos(o), SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.6f);
+        bar(o, "Slipstream: " + max + " slips ready.", Formatting.LIGHT_PURPLE);
+        startActive(o, w, "Slipstream", dur, (owner, world, el) -> {
+            float hp = owner.getHealth();
+            boolean hit = hp < last[0] - 0.01f;
+            last[0] = hp;
+            if (!hit || used[0] >= max || TICK - lastAt[0] < 15) return;
+            Vec3d from = pos(owner);
+            LivingEntity foe = nearestFoe(owner, world, from, 12, new HashSet<>());
+            Vec3d away = foe == null ? new Vec3d(1, 0, 0) : from.subtract(pos(foe));
+            away = new Vec3d(away.x, 0, away.z);
+            away = away.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : away.normalize();
+            Vec3d dest = null;
+            for (double ang : new double[]{0, 0.6, -0.6, 1.2, -1.2, 2.4}) {
+                double ca = Math.cos(ang), sa = Math.sin(ang);
+                Vec3d dir = new Vec3d(away.x * ca - away.z * sa, 0, away.x * sa + away.z * ca);
+                for (double dist : new double[]{9, 7, 5}) {
+                    Vec3d c = from.add(dir.multiply(dist));
+                    if (hasRoom(world, owner, c)) {
+                        dest = c;
+                        break;
+                    }
+                }
+                if (dest != null) break;
+            }
+            if (dest == null) return;
+            used[0]++;
+            lastAt[0] = TICK;
+            for (LivingEntity e : foesAt(owner, world, from, 4.5)) {
+                hurtP(world, owner, e, flat, frac, "Slipstream");
+            }
+            ring(world, ParticleTypes.PORTAL, from.add(0, 0.5, 0), 3.0, 20);
+            tp(owner, dest);
+            fx(owner, StatusEffects.RESISTANCE, 4, 20);
+            fx(owner, StatusEffects.SPEED, 4, 40);
+            ring(world, ParticleTypes.REVERSE_PORTAL, dest.add(0, 0.5, 0), 2.0, 20);
+            sound(world, dest, SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.8f);
+            last[0] = owner.getHealth();
+            bar(owner, "Slipped away (" + used[0] + "/" + max + ")", Formatting.LIGHT_PURPLE);
+        }, () -> { });
+        return true;
+    }
+
+    private static boolean sgBall(LivingEntity o, ServerWorld w, Scale s) {
+        double p = s.p;
+        int ts = skill(o, "tempest");
+        Vec3d look = o.getRotationVec(1.0F);
+        Vec3d[] orb = {o.getEyePos().add(look.multiply(1.5))};
+        Vec3d vel = look.multiply(0.6);
+        boolean[] moving = {true};
+        int total = ticks(lerp(6, 10, p));
+        double flat = lerp(10, 85, p) * (1.0 + 0.2 * ts) * sgBoost(o);
+        sound(w, pos(o), SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 0.8f, 1.8f);
+        startActive(o, w, "Ball Lightning", total, (owner, world, el) -> {
+            if (moving[0]) {
+                Vec3d nx = orb[0].add(vel);
+                BlockPos nb = BlockPos.ofFloor(nx);
+                if (el >= 24 || !world.getBlockState(nb).getCollisionShape(world, nb).isEmpty()) moving[0] = false;
+                else orb[0] = nx;
+            }
+            Vec3d c = orb[0];
+            particles(world, ParticleTypes.ELECTRIC_SPARK, c, 8, 0.25, 0.1);
+            if (el % 3 == 0) particles(world, ParticleTypes.END_ROD, c, 2, 0.15, 0.02);
+            if (!moving[0] && el % 8 == 0) {
+                Set<UUID> struck = new HashSet<>();
+                for (int k = 0; k < 2; k++) {
+                    LivingEntity e = nearestFoe(owner, world, c, 9, struck);
+                    if (e == null) break;
+                    struck.add(e.getUuid());
+                    zap(world, c, mid(e));
+                    hurt(world, owner, e, flat, "Ball Lightning");
+                }
+                if (!struck.isEmpty()) sound(world, c, SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, 0.5f, 2.0f);
+            }
+        }, () -> {
+            Vec3d c = orb[0];
+            for (LivingEntity e : foesAt(o, w, c, 5.0)) {
+                hurt(w, o, e, flat * 1.5, "Ball Lightning");
+                pushAway(e, c, 0.8);
+            }
+            ring(w, ParticleTypes.ELECTRIC_SPARK, c, 5.0, 36);
+            sound(w, c, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 0.9f, 1.6f);
+        });
+        return true;
+    }
+
     // ---------------------------------------------------------- menu for switching abilities
     private static List<String> wrapText(String s, int width) {
         List<String> out = new ArrayList<>();
@@ -8324,6 +9207,8 @@ public class Daypowers implements ModInitializer {
     }
 
     private static boolean isReady(ServerPlayerEntity p, Power pw, Ability a) {
+        String need = SKILL_GATED.get(a.name());
+        if (need != null && skill(p, need) < 1) return false;
         return readyArr(p.getUuid())[KITS.get(pw).indexOf(a)] - TICK <= 0;
     }
 
