@@ -7480,7 +7480,7 @@ public class Daypowers implements ModInitializer {
             Vec3d now = pos(sp);
             Vec3d last = TRIAL_POS.put(sp.getUuid(), now);
             if (t.kind != 2 || last == null) continue;
-            if (sp.hasVehicle() || sp.isFallFlying()) continue; // on foot only
+            if (sp.getVehicle() != null || sp.isGliding()) continue; // on foot only
             double d = Math.hypot(now.x - last.x, now.z - last.z);
             if (d > 25) continue; // teleports do not count
             t.frac += d;
@@ -9160,7 +9160,7 @@ public class Daypowers implements ModInitializer {
         startActive(o, w, "Ball Lightning", total, (owner, world, el) -> {
             if (moving[0]) {
                 Vec3d nx = orb[0].add(vel);
-                BlockPos nb = BlockPos.ofFloor(nx);
+                BlockPos nb = new BlockPos((int) Math.floor(nx.x), (int) Math.floor(nx.y), (int) Math.floor(nx.z));
                 if (el >= 24 || !world.getBlockState(nb).getCollisionShape(world, nb).isEmpty()) moving[0] = false;
                 else orb[0] = nx;
             }
