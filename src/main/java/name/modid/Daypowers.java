@@ -6627,7 +6627,6 @@ public class Daypowers implements ModInitializer {
             if (tg.getUuid().equals(ALLY_TO_OWNER.get(id)) || allyFriendly(id, tg.getUuid())) {
                 m.setTarget(null);
                 m.setAttacker(null);
-                if (m instanceof net.minecraft.entity.Angerable ang) ang.stopAnger();
             }
         }
     }
