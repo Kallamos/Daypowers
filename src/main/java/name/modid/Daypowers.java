@@ -246,7 +246,7 @@ public class Daypowers implements ModInitializer {
     private static final Map<Power, String[]> PASSIVES = new EnumMap<>(Power.class);
     private static final Map<Power, Formatting> POWER_COLOR = new EnumMap<>(Power.class);
     /** Abilities bosses never use (utility / toggles / self-only). */
-    private static final Set<String> BOSS_SKIP = Set.of("Dismiss Johnny", "Neutron Form", "Replay", "Anchor", "Overclock", "Infinity", "Pull Step", "Push Step", "Phoenix", "Rewind", "Temporal Haven", "Gravity Anchor", "Gravity Repel", "Gravity Grip", "Bat Form", "Phoenix Wings", "Hunter's Pounce", "Slipstream", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil", "Encore", "Foresight", "Rift Gate", "Banish", "Long Shot", "Cinder Brand", "Ravager Charge", "Black Flash", "Focus Fire", "Rally", "Out of Time", "Capacitor", "Thunder Leap", "Bear Trap", "Bounty", "Binding Vow", "Blood Mist", "Dominion", "Reverse Technique", "Scramble");
+    private static final Set<String> BOSS_SKIP = Set.of("Pocket Dimension", "Dismiss Johnny", "Neutron Form", "Replay", "Anchor", "Overclock", "Infinity", "Pull Step", "Push Step", "Phoenix", "Rewind", "Temporal Haven", "Gravity Anchor", "Gravity Repel", "Gravity Grip", "Bat Form", "Phoenix Wings", "Hunter's Pounce", "Slipstream", "Paradox", "Frenzy", "Phase Walk", "Reversal", "Chrono Skip", "Hunter's Veil", "Encore", "Foresight", "Rift Gate", "Banish", "Long Shot", "Cinder Brand", "Ravager Charge", "Black Flash", "Focus Fire", "Rally", "Out of Time", "Capacitor", "Thunder Leap", "Bear Trap", "Bounty", "Binding Vow", "Blood Mist", "Dominion", "Reverse Technique", "Scramble");
 
     private static Ability ab(String name, int day, double cd0, double cd1, String desc, Cast c) {
         return new Ability(name, day, cd0, cd1, desc, c);
@@ -340,7 +340,7 @@ public class Daypowers implements ModInitializer {
                 ab("Temporal Haven", 25, 25, 55, "Plant a bubble of slowed time where you stand. Enemy projectiles are erased inside it, you and your allies are healed and hardened, and enemies crawl. A safe place to fight from, or to recover in.", Daypowers::rwHaven),
                 ab("Time Loop", 25, 30, 70, "Record every blow you take while shielded, then throw it all back at your enemies, multiplied, and heal from it.", Daypowers::rwLoop2),
                 ab("Undo", 40, 12, 28, "Erase the enemy you look at from its last moment. A foe that is charging a big attack has that attack undone (and takes double damage); otherwise it is struck, slowed and thrown back.", Daypowers::rwUndo),
-                ab("Entropy", 50, 25, 60, "Age your enemies, stripping a share of their life and withering them.", Daypowers::rwEntropy),
+                ab("Pocket Dimension", 50, 20, 40, "Open a pocket dimension. Use it on the enemy you look at, and the creatures beside it, to pull them inside. The tougher what you hold, the more crippled you are: slower, weaker, and your cooldowns drag. Use it again to let everything out, angry. Works on bosses, never on final bosses.", Daypowers::rwPocket),
                 ab("Foresight", 50, 35, 65, "REQUIRES the Foresight skill. You see the next few blows before they land: the next several hits against you simply never happen.", Daypowers::rwForesight),
                 ab("Overclock", 75, 60, 120, "Refresh your other abilities and race ahead of time.", Daypowers::rwOverclock2),
                 ab("Paradox", 100, 120, 180, "Erase your enemies' recent history: they are torn apart while you return renewed and every other cooldown resets.", Daypowers::rwParadox2)));
@@ -573,6 +573,8 @@ public class Daypowers implements ModInitializer {
             dismissAll(server, id);
             cancelActives(id, null);
             INF_ON.remove(id);
+            ServerPlayerEntity leaving = handler.getPlayer();
+            if (leaving.getEntityWorld() instanceof ServerWorld lw) pocketRelease(leaving, lw);
         });
 
         UseItemCallback.EVENT.register((player, world, hand) -> tryTrigger(player, world, hand));
@@ -670,6 +672,8 @@ public class Daypowers implements ModInitializer {
                 dismissAll(sw.getServer(), sp.getUuid());
                 cancelActives(sp.getUuid(), null);
                 INF_ON.remove(sp.getUuid());
+                pocketRelease(sp, sw);
+                sweepBossBars(sw.getServer());
             }
             if (BOSSES.containsKey(entity.getUuid()) && entity.getEntityWorld() instanceof ServerWorld bw) {
                 onBossDeath(bw, entity, source);
@@ -705,6 +709,8 @@ public class Daypowers implements ModInitializer {
             guard("revive", () -> applyRevives(server));
             guard("actives", () -> tickActives(server));
             guard("gestures", () -> tickGestures(server));
+            if (TICK % 10 == 0) guard("pocket", () -> tickPocket(server));
+            if (TICK % 10 == 5) guard("barsweep", () -> sweepBossBars(server));
             guard("fireballs", () -> tickFireballs(server));
             guard("booms", () -> tickBooms());
             guard("bossgrace", () -> tickBossGrace(server));
@@ -853,6 +859,7 @@ public class Daypowers implements ModInitializer {
                 .then(CommandManager.literal("toggle").then(CommandManager.argument("ability", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> CommandSource.suggestMatching(abilityNames(ctx.getSource()), builder))
                         .executes(ctx -> quickCommand(ctx.getSource(), "toggle", StringArgumentType.getString(ctx, "ability"))))));
+        root.then(CommandManager.literal("mode").executes(ctx -> gesturesCommand(ctx.getSource())));
         root.then(CommandManager.literal("gestures").executes(ctx -> gesturesCommand(ctx.getSource())));
         root.then(CommandManager.literal("combo").executes(ctx -> {
             toggleCombo(ctx.getSource().getPlayerOrThrow());
@@ -1228,7 +1235,7 @@ public class Daypowers implements ModInitializer {
         SCALING.put("Dismantle", p -> f("%d slashes, %.0f blocks long, %.0f + %.1f%% max HP each", lerpI(3, 7, p), lerp(14, 40, p), lerp(3, 14, p), lerp(0.8, 2, p)));
         SCALING.put("Temporal Haven", p -> f("radius %.0f, heals %.1f%% max HP/s, lasts %.0fs", lerp(6, 11, p), lerp(3, 6, p), lerp(5, 8, p)));
         SCALING.put("Undo", p -> f("%.0f + %.0f%% max HP (double if it cancels an attack)", lerp(20, 140, p), lerp(4, 10, p)));
-        SCALING.put("Entropy", p -> f("%.0f%% max HP, radius %.0f", lerp(20, 42, p), lerp(10, 22, p)));
+        SCALING.put("Pocket Dimension", p -> f("holds up to %d creatures; you are half-crippled at about %.0f total health held", lerpI(1, 4, p), lerp(180, 450, p)));
         SCALING.put("Gravity Anchor", p -> f("range %.0f, lasts %.0fs, %.0f + %.0f%% max HP on a mob", lerp(35, 60, p), lerp(7, 12, p), lerp(10, 70, p), lerp(2, 6, p)));
         SCALING.put("Gravity Repel", p -> f("range %.0f, hover %.0f blocks away, lasts %.0fs", lerp(35, 60, p), lerp(5, 8, p), lerp(7, 12, p)));
         SCALING.put("Gravity Grip", p -> f("hold %.0fs, hurl hits %.0f + %.0f%% max HP", lerp(4, 7, p), lerp(16, 110, p) * 1.4, lerp(3, 9, p) * 1.4));
@@ -1926,7 +1933,8 @@ public class Daypowers implements ModInitializer {
         }
         if (!stack.isOf(pw.item)) return ActionResult.PASS;
         if (sp.isSneaking()) {
-            if (!sp.isOnGround()) cycleReady(sp, pw);
+            if (GLOCK.contains(sp.getUuid())) activate(sp, pw);
+            else if (!sp.isOnGround()) cycleReady(sp, pw);
             else cycleSmart(sp, pw);
         } else if (isCombo(sp)) {
             comboCast(sp, pw);
@@ -1969,7 +1977,9 @@ public class Daypowers implements ModInitializer {
 
     private static int cdTicks(LivingEntity o, Ability a, double p) {
         if (a.cd0() <= 0 && a.cd1() <= 0) return 0;
-        double sec = lerp(a.cd0(), a.cd1(), p) * (1.0 - 0.05 * skill(o, "haste")) * cdNodeMul(o, a);
+        if (a.name().equals("Pocket Dimension") && POCKET_REL.remove(o.getUuid())) return ticks(3);
+        double burdenCd = POCKET.isEmpty() ? 0.0 : pocketBurden(o.getUuid(), p);
+        double sec = lerp(a.cd0(), a.cd1(), p) * (1.0 - 0.05 * skill(o, "haste")) * cdNodeMul(o, a) * (1.0 + 1.5 * burdenCd);
         return Math.max(1, ticks(sec));
     }
 
@@ -2100,6 +2110,22 @@ public class Daypowers implements ModInitializer {
             }
             if (!holding && mine.isEmpty()) continue;
 
+            if (holding && sp.isSneaking() && !Boolean.TRUE.equals(sp.getAttached(GEST_OFF_ATTACHMENT))) {
+                List<Ability> gl = unlocked(pw, s);
+                Ability ga = gl.get(Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), gl.size() - 1));
+                long gcd = readyArr(sp.getUuid())[KITS.get(pw).indexOf(ga)] - TICK;
+                MutableText gt = Text.literal("");
+                if (GLOCK.contains(sp.getUuid())) {
+                    gt.append(Text.literal("[" + dispName(sp, ga) + "] ").formatted(Formatting.GOLD, Formatting.BOLD));
+                    gt.append(gcd > 0 ? Text.literal(fmt(gcd)).formatted(Formatting.RED) : Text.literal("READY - right-click to cast").formatted(Formatting.GREEN));
+                } else {
+                    gt.append(Text.literal("FLICK: U1 UR2 R3 DR4 D5 DL6 L7 UL8 LL9 RR10 ").formatted(Formatting.AQUA));
+                    gt.append(Text.literal("| " + shortName(dispName(sp, ga))).formatted(Formatting.GOLD));
+                }
+                sp.sendMessage(gt, true);
+                continue;
+            }
+
             List<Ability> list = unlocked(pw, s);
             int sel = Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), list.size() - 1);
             Ability a = list.get(sel);
@@ -2134,6 +2160,11 @@ public class Daypowers implements ModInitializer {
             for (Active act : mine) {
                 t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
                 t.append(Text.literal(act.label + " " + fmt(act.endTick - TICK)).formatted(Formatting.AQUA));
+            }
+            List<Pocketed> pk = POCKET.get(sp.getUuid());
+            if (pk != null && !pk.isEmpty()) {
+                t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
+                t.append(Text.literal("Pocket " + pk.size() + " (" + Math.round(pocketBurden(sp.getUuid(), s.p) * 100) + "% burden)").formatted(Formatting.LIGHT_PURPLE));
             }
             sp.sendMessage(t, true);
         }
@@ -3639,27 +3670,6 @@ public class Daypowers implements ModInitializer {
             ring(w, ParticleTypes.REVERSE_PORTAL, pos(o).add(0, 1, 0), Math.min(r, 12), 60);
             sound(w, pos(o), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 1.0f, 1.4f);
         });
-        return true;
-    }
-
-    private static boolean rwEntropy(LivingEntity o, ServerWorld w, Scale s) {
-        double p = s.p;
-        double r = lerp(10, 22, p);
-        double pct = lerp(0.2, 0.42, p);
-        List<LivingEntity> list = foes(o, w, r);
-        if (list.isEmpty()) {
-            bar(o, "No enemies nearby.", Formatting.RED);
-            return false;
-        }
-        for (LivingEntity e : list) {
-            hurt(w, o, e, e.getMaxHealth() * pct, "Entropy");
-            if (e.isAlive()) {
-                foeFx(o, e, StatusEffects.WITHER, 2, 100, "Entropy");
-                fx(e, StatusEffects.SLOWNESS, 2, 100);
-            }
-            particles(w, ParticleTypes.SOUL, mid(e), 20, 0.4, 0.05);
-        }
-        sound(w, pos(o), SoundEvents.ENTITY_WARDEN_SONIC_BOOM, 0.8f, 1.5f);
         return true;
     }
 
@@ -6432,6 +6442,20 @@ public class Daypowers implements ModInitializer {
         }
         Scale s = scaleFor(pl);
         float pitch = pl.getPitch();
+        if (Boolean.TRUE.equals(pl.getAttached(GEST_OFF_ATTACHMENT))) {
+            // CLASSIC mode: the original sneak + right-click: next, look down = previous, look up = last used
+            List<Ability> cl = unlocked(power, s);
+            int cc = Math.min(SELECTED.getOrDefault(pl.getUuid(), 0), cl.size() - 1);
+            Integer lastC = LAST_SEL.get(pl.getUuid());
+            int nx;
+            if (pitch < -60f && lastC != null && lastC < cl.size()) nx = lastC;
+            else if (pitch > 60f) nx = (cc - 1 + cl.size()) % cl.size();
+            else nx = (cc + 1) % cl.size();
+            LAST_SEL.put(pl.getUuid(), cc);
+            SELECTED.put(pl.getUuid(), nx);
+            announceSelection(pl, cl, nx);
+            return;
+        }
         if (pitch > 60f) {
             toggleCombo(pl);
             return;
@@ -6712,7 +6736,7 @@ public class Daypowers implements ModInitializer {
             "A boss with a silly title gets a bonus to match it. The Third has more health, Esq. more armour, the Snackable drops goodies.",
             "Rumour says the castle's courtyard hides small rooms behind walls that look a little... cracked.",
             "Sneak + use cycles your quick bar. Look down while sneak-using to toggle COMBO mode (right-click fires the next ready ability, anime style), look up for the whole list, or sneak + use in the air for the next READY ability.",
-            "Gestures: with your trigger item in hand, flick left+right for ability 2, up+down for 3, down+sneak for 4, up+sneak for 5, jump+left for 6... /power gestures lists them all. /power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
+            "Hold sneak with your trigger item, pause, then flick the camera: up is ability 1, then clockwise up-right 2, right 3 and so on. Right-click casts. /power gestures shows the full map. /power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
             "Boss abilities show a warning and a particle ring about 1.5 seconds before they land. Move!",
             "A totem pop gives you 3 seconds of safety from boss powers: use them to heal and re-totem.",
             "Armor and the Ward skill both reduce power damage. Netherite blunts boss magic a lot.",
@@ -6834,7 +6858,7 @@ public class Daypowers implements ModInitializer {
                 BossBar.Color.PURPLE, BossBar.Style.PROGRESS));
         bar.setPercent(Math.max(0f, Math.min(1f, boss.getHealth() / boss.getMaxHealth())));
         for (ServerPlayerEntity sp : w.getPlayers()) {
-            boolean near = sp.squaredDistanceTo(boss) < 50 * 50;
+            boolean near = sp.isAlive() && sp.squaredDistanceTo(boss) < 50 * 50;
             boolean has = bar.getPlayers().contains(sp);
             if (near && !has) bar.addPlayer(sp);
             else if (!near && has) bar.removePlayer(sp);
@@ -9576,6 +9600,7 @@ public class Daypowers implements ModInitializer {
             else if (b[0].equals(o.getUuid())) m *= (Double) b[2];
         }
         if (isBig(e) && powerOf(o) == Power.FIREBALL) m *= 1.0 + 0.45 * scaleOf(o, w).p;
+        if (!POCKET.isEmpty() && o instanceof ServerPlayerEntity) m *= 1.0 - 0.85 * pocketBurden(o.getUuid(), scaleOf(o, w).p);
         return m;
     }
 
@@ -10203,30 +10228,22 @@ public class Daypowers implements ModInitializer {
 
     // ---------------------------------------------------------- gesture selection
     private static final class GState {
-        final float[] yaws = new float[4];
-        final float[] pitches = new float[4];
-        boolean wasSneak;
-        boolean wasGround;
-        double prevY;
+        final float[] yaws = new float[7];
+        final float[] pitches = new float[7];
+        long sneakSince = -1;
         long lockUntil;
-        int lastEv = -1;
-        long lastEvTick;
+        int lastDir = -1;
+        long lastTick;
+        long recoverUntil;
     }
 
     private static final Map<UUID, GState> GEST = new HashMap<>();
-    private static final int E_L = 0, E_R = 1, E_U = 2, E_D = 3, E_S = 4, E_J = 5;
-    private static final String[] E_NAME = {"look left", "look right", "look up", "look down", "sneak", "jump"};
-    private static final int[][] GESTURE_PAIRS = {
-            {E_L, E_L, 1}, {E_R, E_R, 1},
-            {E_L, E_R, 2}, {E_R, E_L, 2},
-            {E_U, E_D, 3}, {E_D, E_U, 3},
-            {E_D, E_S, 4}, {E_S, E_D, 4},
-            {E_U, E_S, 5}, {E_S, E_U, 5},
-            {E_J, E_L, 6}, {E_L, E_J, 6},
-            {E_J, E_R, 7}, {E_R, E_J, 7},
-            {E_J, E_U, 8}, {E_U, E_J, 8},
-            {E_J, E_D, 9}, {E_D, E_J, 9},
-            {E_J, E_S, 10}, {E_S, E_J, 10}};
+    /** After a flick-selection, shift + right-click casts the chosen ability until shift is released. */
+    private static final Set<UUID> GLOCK = new HashSet<>();
+    private static final Set<UUID> GEST_HINTED = new HashSet<>();
+    // 8 directions, 0 = right, counter-clockwise: right, up-right, up, up-left, left, down-left, down, down-right
+    private static final int[] DIR_SLOT = {3, 2, 1, 8, 7, 6, 5, 4};
+    private static final String[] DIR_NAME = {"right", "up-right", "up", "up-left", "left", "down-left", "down", "down-right"};
 
     private static void tickGestures(MinecraftServer server) {
         for (ServerPlayerEntity sp : server.getPlayerManager().getPlayerList()) {
@@ -10235,6 +10252,7 @@ public class Daypowers implements ModInitializer {
             if (pw == null || !sp.isAlive() || Boolean.TRUE.equals(sp.getAttached(GEST_OFF_ATTACHMENT))
                     || (!sp.getMainHandStack().isOf(pw.item) && !sp.getOffHandStack().isOf(pw.item))) {
                 GEST.remove(id);
+                GLOCK.remove(id);
                 continue;
             }
             GState g = GEST.get(id);
@@ -10244,53 +10262,54 @@ public class Daypowers implements ModInitializer {
                 g = new GState();
                 Arrays.fill(g.yaws, yaw);
                 Arrays.fill(g.pitches, pitch);
-                g.wasSneak = sp.isSneaking();
-                g.wasGround = sp.isOnGround();
-                g.prevY = sp.getY();
                 GEST.put(id, g);
                 continue;
             }
-            int slot = (int) (TICK % 4);
-            float oldYaw = g.yaws[(slot + 1) % 4];
-            float oldPitch = g.pitches[(slot + 1) % 4];
+            int slot = (int) (TICK % 7);
             g.yaws[slot] = yaw;
             g.pitches[slot] = pitch;
-            float dy = net.minecraft.util.math.MathHelper.wrapDegrees(yaw - oldYaw);
-            float dp = pitch - oldPitch;
-            int ev = -1;
-            if (TICK >= g.lockUntil) {
-                if (Math.abs(dy) >= 50f && Math.abs(dy) > Math.abs(dp) * 1.5f) ev = dy < 0 ? E_L : E_R;
-                else if (Math.abs(dp) >= 30f && Math.abs(dp) > Math.abs(dy) * 1.5f) ev = dp < 0 ? E_U : E_D;
+            if (!sp.isSneaking()) {
+                g.sneakSince = -1;
+                GLOCK.remove(id);
+                continue;
             }
-            if (ev >= 0) {
-                g.lockUntil = TICK + 3;
-                Arrays.fill(g.yaws, yaw);
-                Arrays.fill(g.pitches, pitch);
-            }
-            boolean sneak = sp.isSneaking();
-            if (ev < 0 && sneak && !g.wasSneak) ev = E_S;
-            g.wasSneak = sneak;
-            boolean ground = sp.isOnGround();
-            if (ev < 0 && g.wasGround && !ground && sp.getY() > g.prevY + 0.05) ev = E_J;
-            g.wasGround = ground;
-            g.prevY = sp.getY();
-            if (ev >= 0) gestureEvent(sp, pw, g, ev);
-        }
-    }
-
-    private static void gestureEvent(ServerPlayerEntity sp, Power pw, GState g, int ev) {
-        if (g.lastEv >= 0 && TICK - g.lastEvTick <= 14) {
-            for (int[] gp : GESTURE_PAIRS) {
-                if (gp[0] == g.lastEv && gp[1] == ev) {
-                    String label = E_NAME[g.lastEv] + " + " + E_NAME[ev];
-                    g.lastEv = -1;
-                    selectByNumber(sp, pw, gp[2], label);
-                    return;
+            if (g.sneakSince < 0) {
+                g.sneakSince = TICK;
+                if (GEST_HINTED.add(id)) {
+                    sp.sendMessage(Text.literal("Tip: hold SNEAK, pause a moment, then give the camera a small, sharp flick in a direction to pick an ability. Turn back to your target (that return flick is ignored), then right-click to cast. /power gestures shows the map.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), false);
                 }
             }
+            // deliberate only: shift held 0.3s, camera still just before, then one small sharp flick (22 degrees in 2 ticks)
+            if (TICK - g.sneakSince < 6 || TICK < g.lockUntil) continue;
+            int i2 = (slot + 5) % 7;
+            int i5 = (slot + 2) % 7;
+            float qy = net.minecraft.util.math.MathHelper.wrapDegrees(g.yaws[i2] - g.yaws[i5]);
+            float qp = g.pitches[i2] - g.pitches[i5];
+            if (Math.abs(qy) + Math.abs(qp) > 8f) continue;
+            float dy = net.minecraft.util.math.MathHelper.wrapDegrees(yaw - g.yaws[i2]);
+            float dp = pitch - g.pitches[i2];
+            if (Math.hypot(dy, dp) < 20.0) continue;
+            double ang = Math.toDegrees(Math.atan2(-dp, dy));
+            int k = (int) Math.floor((ang + 22.5) / 45.0);
+            k = ((k % 8) + 8) % 8;
+            Arrays.fill(g.yaws, yaw);
+            Arrays.fill(g.pitches, pitch);
+            g.lockUntil = TICK + 8;
+            // turning back to face your enemy is a flick the other way: it must never pick anything
+            if (TICK < g.recoverUntil && g.lastDir >= 0) {
+                int diff = ((k - g.lastDir) % 8 + 8) % 8;
+                if (diff >= 2 && diff <= 6) {
+                    g.recoverUntil = TICK + 20;
+                    continue;
+                }
+            }
+            int num = DIR_SLOT[k];
+            if ((k == 0 || k == 4) && g.lastDir == k && TICK - g.lastTick <= 24) num = k == 4 ? 9 : 10;
+            g.lastDir = k;
+            g.lastTick = TICK;
+            g.recoverUntil = TICK + 20;
+            selectByNumber(sp, pw, num, DIR_NAME[k]);
         }
-        g.lastEv = ev;
-        g.lastEvTick = TICK;
     }
 
     private static void selectByNumber(ServerPlayerEntity sp, Power pw, int n, String label) {
@@ -10302,6 +10321,7 @@ public class Daypowers implements ModInitializer {
         int cur = Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), list.size() - 1);
         if (cur != n - 1) LAST_SEL.put(sp.getUuid(), cur);
         SELECTED.put(sp.getUuid(), n - 1);
+        GLOCK.add(sp.getUuid());
         sound((ServerWorld) sp.getEntityWorld(), pos(sp), SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 0.5f, 1.0f + 0.08f * n);
         announceSelection(sp, list, n - 1);
     }
@@ -10310,16 +10330,168 @@ public class Daypowers implements ModInitializer {
         ServerPlayerEntity p = src.getPlayerOrThrow();
         boolean off = Boolean.TRUE.equals(p.getAttached(GEST_OFF_ATTACHMENT));
         p.setAttached(GEST_OFF_ATTACHMENT, !off);
-        p.sendMessage(Text.literal("Gesture selection is now " + (off ? "ON" : "OFF") + ". (Run /power gestures again to flip it.)")
-                .formatted(off ? Formatting.GREEN : Formatting.RED), false);
+        p.sendMessage(Text.literal(off ? "FLICK mode: hold sneak and flick the camera to pick, sneak + right-click cycles your quick bar."
+                : "CLASSIC mode: sneak + right-click = next ability, look down = previous, look up = last used. Flicks are off.")
+                .formatted(off ? Formatting.GREEN : Formatting.GOLD), false);
+        p.sendMessage(Text.literal("(Run /power mode again to switch back.)").formatted(Formatting.GRAY), false);
         if (off) {
-            p.sendMessage(Text.literal("Hold your trigger item and do two quick moves within about half a second. A 'look' is a sharp flick of the camera.").formatted(Formatting.GRAY), false);
-            String[] rows = {"1: left+left or right+right", "2: left+right (either order)", "3: up+down (either order)", "4: down + sneak",
-                    "5: up + sneak", "6: jump + left", "7: jump + right", "8: jump + up", "9: jump + down", "10: jump + sneak"};
-            for (String r : rows) p.sendMessage(Text.literal("  Ability " + r).formatted(Formatting.AQUA), false);
-            p.sendMessage(Text.literal("Numbers match the ability menu. Moves may be done in either order for the jump and sneak ones.").formatted(Formatting.GRAY), false);
+            p.sendMessage(Text.literal("With your trigger item in hand: HOLD sneak for a moment, keep the camera still, then give it a small SHARP FLICK in a direction. Then right-click to cast (still holding sneak), or let go and carry on.").formatted(Formatting.GRAY), false);
+            String[] rows = {"up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"};
+            for (int i = 0; i < 8; i++) p.sendMessage(Text.literal("  Flick " + rows[i] + " = ability " + (i + 1)).formatted(Formatting.AQUA), false);
+            p.sendMessage(Text.literal("  Flick left twice quickly = ability 9, right twice = ability 10").formatted(Formatting.AQUA), false);
+            p.sendMessage(Text.literal("  Turning back toward your enemy afterwards never picks anything: the return flick is ignored.").formatted(Formatting.GRAY), false);
+            p.sendMessage(Text.literal("Numbers match the ability menu. It never triggers unless you are holding sneak.").formatted(Formatting.GRAY), false);
         }
         return 1;
+    }
+
+    // ---------------------------------------------------------- Rewind: Pocket Dimension
+    private static final class Pocketed {
+        final EntityType<?> type;
+        final Text name;
+        final double hpFrac;
+        final double weight;
+        final BossInfo boss;
+
+        Pocketed(EntityType<?> type, Text name, double hpFrac, double weight, BossInfo boss) {
+            this.type = type;
+            this.name = name;
+            this.hpFrac = hpFrac;
+            this.weight = weight;
+            this.boss = boss;
+        }
+    }
+
+    private static final Map<UUID, List<Pocketed>> POCKET = new HashMap<>();
+    private static final Set<UUID> POCKET_REL = new HashSet<>();
+
+    /** 0 = unburdened, near 1 = almost entirely crippled. Depends on the total health you are holding. */
+    private static double pocketBurden(UUID id, double p) {
+        List<Pocketed> l = POCKET.get(id);
+        if (l == null || l.isEmpty()) return 0.0;
+        double sum = 0.0;
+        for (Pocketed pk : l) sum += pk.weight;
+        return 1.0 - Math.exp(-sum / lerp(260, 650, p));
+    }
+
+    private static boolean pocketable(LivingEntity e) {
+        if (!(e instanceof MobEntity) || !e.isAlive() || e instanceof PlayerEntity) return false;
+        if (e.getCommandTags().contains(FINAL_TAG) || e.getCommandTags().contains("dp_castle")) return false;
+        if (e.getType() == EntityType.ENDER_DRAGON) return false;
+        if (ALLY_TO_OWNER.containsKey(e.getUuid())) return false;
+        return !e.hasPassengers() && e.getVehicle() == null;
+    }
+
+    private static boolean rwPocket(LivingEntity o, ServerWorld w, Scale s) {
+        UUID id = o.getUuid();
+        List<Pocketed> held = POCKET.get(id);
+        if (held != null && !held.isEmpty()) {
+            pocketRelease(o, w);
+            POCKET_REL.add(id);
+            return true;
+        }
+        double p = s.p;
+        LivingEntity t = lookTarget(o, w, lerp(18, 32, p));
+        if (t == null) {
+            bar(o, "Look at an enemy to pull it into the pocket.", Formatting.RED);
+            return false;
+        }
+        if (!pocketable(t)) {
+            bar(o, "That cannot be held in a pocket dimension.", Formatting.RED);
+            return false;
+        }
+        int max = lerpI(1, 4, p);
+        List<LivingEntity> picks = new ArrayList<>();
+        picks.add(t);
+        for (LivingEntity e : foesAt(o, w, pos(t), lerp(3, 6, p))) {
+            if (picks.size() >= max) break;
+            if (e != t && pocketable(e)) picks.add(e);
+        }
+        List<Pocketed> store = new ArrayList<>();
+        for (LivingEntity e : picks) {
+            store.add(new Pocketed(e.getType(), e.getCustomName(), Math.max(0.05, e.getHealth() / e.getMaxHealth()), effMax(e), BOSSES.get(e.getUuid())));
+            particles(w, ParticleTypes.REVERSE_PORTAL, mid(e), 40, 0.5, 0.2);
+            line(w, ParticleTypes.PORTAL, mid(e), mid(o), 0.6);
+            e.discard();
+        }
+        POCKET.put(id, store);
+        sound(w, pos(o), SoundEvents.BLOCK_END_PORTAL_SPAWN, 0.8f, 1.8f);
+        bar(o, "Pocketed " + store.size() + ". Burden " + Math.round(pocketBurden(id, p) * 100) + "%. Use it again to release.", Formatting.LIGHT_PURPLE);
+        return true;
+    }
+
+    private static void pocketRelease(LivingEntity o, ServerWorld w) {
+        List<Pocketed> list = POCKET.remove(o.getUuid());
+        if (list == null || list.isEmpty()) return;
+        Vec3d base = pos(o).add(o.getRotationVec(1.0F).multiply(3.0));
+        int i = 0;
+        for (Pocketed pk : list) {
+            Vec3d at = base.add(Math.cos(i * 2.4) * 1.8, 0, Math.sin(i * 2.4) * 1.8);
+            i++;
+            MobEntity m = null;
+            if (pk.boss != null) {
+                m = spawnBoss(w, pk.boss.pw(), at, pk.boss.day(), pk.boss.structure());
+                if (m != null && pk.name != null) m.setCustomName(pk.name);
+            } else {
+                Entity ne = pk.type.create(w, SpawnReason.MOB_SUMMONED);
+                if (ne instanceof MobEntity mm) {
+                    mm.setPosition(at.x, at.y, at.z);
+                    if (pk.name != null) mm.setCustomName(pk.name);
+                    w.spawnEntity(mm);
+                    m = mm;
+                }
+            }
+            if (m == null) continue;
+            m.setHealth((float) Math.max(1.0, m.getMaxHealth() * pk.hpFrac));
+            if (o.isAlive()) m.setTarget(o);
+            particles(w, ParticleTypes.REVERSE_PORTAL, mid(m), 40, 0.5, 0.2);
+        }
+        sound(w, pos(o), SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.2f, 0.6f);
+        if (o instanceof ServerPlayerEntity sp) bar(sp, "The pocket opens. Everything pours out.", Formatting.LIGHT_PURPLE);
+    }
+
+    private static void tickPocket(MinecraftServer server) {
+        if (POCKET.isEmpty()) return;
+        for (UUID id : new ArrayList<>(POCKET.keySet())) {
+            ServerPlayerEntity sp = server.getPlayerManager().getPlayer(id);
+            if (sp == null) {
+                POCKET.remove(id);
+                continue;
+            }
+            if (!sp.isAlive() || getPower(sp) != Power.REWIND) {
+                pocketRelease(sp, (ServerWorld) sp.getEntityWorld());
+                continue;
+            }
+            double b = pocketBurden(id, scaleFor(sp).p);
+            if (b < 0.04) continue;
+            fx(sp, StatusEffects.SLOWNESS, (int) Math.ceil(b * 6.0), 60);
+            fx(sp, StatusEffects.WEAKNESS, (int) Math.ceil(b * 4.0), 60);
+            if (b > 0.3) fx(sp, StatusEffects.MINING_FATIGUE, (int) Math.ceil(b * 3.0), 60);
+        }
+    }
+
+    // ---------------------------------------------------------- boss bar sweep
+    private static void sweepBossBars(MinecraftServer server) {
+        sweepBars(server, BOSS_BARS, 60.0);
+        sweepBars(server, FINAL_BARS, 100.0);
+    }
+
+    private static void sweepBars(MinecraftServer server, Map<UUID, ServerBossBar> bars, double range) {
+        for (UUID id : new ArrayList<>(bars.keySet())) {
+            ServerBossBar b = bars.get(id);
+            Entity e = findEntity(server, id);
+            if (b == null) continue;
+            if (e == null || !e.isAlive()) {
+                b.clearPlayers();
+                bars.remove(id);
+                continue;
+            }
+            for (ServerPlayerEntity sp : new ArrayList<>(b.getPlayers())) {
+                if (!sp.isAlive() || sp.isRemoved() || sp.getEntityWorld() != e.getEntityWorld() || sp.squaredDistanceTo(e) > range * range) {
+                    b.removePlayer(sp);
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------- menu for switching abilities
@@ -10372,7 +10544,7 @@ public class Daypowers implements ModInitializer {
                 plain("In combat: sneak + right-click = next quick slot,", Formatting.DARK_GRAY),
                 plain("look down = COMBO mode (fires what is ready),", Formatting.DARK_GRAY),
                 plain("look up = whole list, mid-air = next ready one.", Formatting.DARK_GRAY),
-                plain("GESTURES: two quick flicks/jumps jump to ability 1-10 (/power gestures).", Formatting.LIGHT_PURPLE))));
+                plain("FLICK: hold sneak, small camera flick = ability 1-10 (/power gestures).", Formatting.LIGHT_PURPLE))));
         inv.setStack(4, help);
         for (int i = 0; i < list.size() && i < 18; i++) {
             Ability a = list.get(i);
