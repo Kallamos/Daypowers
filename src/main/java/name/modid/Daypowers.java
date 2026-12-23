@@ -6743,7 +6743,7 @@ public class Daypowers implements ModInitializer {
             "A boss with a silly title gets a bonus to match it. The Third has more health, Esq. more armour, the Snackable drops goodies.",
             "Rumour says the castle's courtyard hides small rooms behind walls that look a little... cracked.",
             "Sneak + use cycles your quick bar. Look down while sneak-using to toggle COMBO mode (right-click fires the next ready ability, anime style), look up for the whole list, or sneak + use in the air for the next READY ability.",
-            "Hold sneak with your trigger item, pause, then flick the camera: up is ability 1, then clockwise up-right 2, right 3 and so on. Right-click casts. /power gestures shows the full map. /power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
+            "Hold sneak with your trigger item and flick the camera: up is ability 1, then clockwise up-right 2, right 3 and so on. Right-click casts. /power gestures shows the full map. /power select <name or number> picks an ability directly, and /power select ready jumps to the next ready one.",
             "Boss abilities show a warning and a particle ring about 1.5 seconds before they land. Move!",
             "A totem pop gives you 3 seconds of safety from boss powers: use them to heal and re-totem.",
             "Armor and the Ward skill both reduce power damage. Netherite blunts boss magic a lot.",
@@ -10258,8 +10258,8 @@ public class Daypowers implements ModInitializer {
     private static void gestureFire(ServerPlayerEntity sp, Power pw, GState g, int k, boolean big, float yaw, float pitch) {
         g.pendK = -1;
         g.lastDir = k;
-        g.recoverUntil = TICK + 14;
-        g.lockUntil = TICK + 4;
+        g.recoverUntil = TICK + 8;
+        g.lockUntil = TICK + 3;
         Arrays.fill(g.yaws, yaw);
         Arrays.fill(g.pitches, pitch);
         int num = big ? (k == 2 ? 9 : 10) : DIR_SLOT[k];
@@ -10267,7 +10267,7 @@ public class Daypowers implements ModInitializer {
     }
 
     /**
-     * Hold sneak, rest the camera a moment, then flick: a fast move of about 20+ degrees within two ticks.
+     * Hold sneak and flick: a fast move of about 20+ degrees within two ticks.
      * The direction picks abilities 1 to 8. A flick straight up or down that keeps going past about 50 degrees is ability 9 or 10.
      * Slow movement never counts, because the flick has to be that fast.
      */
@@ -10303,21 +10303,26 @@ public class Daypowers implements ModInitializer {
             if (g.sneakSince < 0) {
                 g.sneakSince = TICK;
                 if (GEST_HINTED.add(id)) {
-                    sp.sendMessage(Text.literal("Tip: hold SNEAK, rest the camera a moment, then FLICK it quickly in a direction to pick an ability (small flick = abilities 1-8 by direction, big flick up/down = 9/10). Right-click casts. /power gestures shows the map, /power mode switches to the classic way.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), false);
+                    sp.sendMessage(Text.literal("Tip: hold SNEAK and FLICK the camera quickly in a direction to pick an ability (small flick = abilities 1-8 by direction, big flick up/down = 9/10). Right-click casts. /power gestures shows the map, /power mode switches to the classic way.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC), false);
                 }
             }
             if (g.pendK >= 0) {
                 double tot = Math.hypot(net.minecraft.util.math.MathHelper.wrapDegrees(yaw - g.pendYaw), pitch - g.pendPitch);
                 if (tot >= 50.0) gestureFire(sp, pw, g, g.pendK, true, yaw, pitch);
-                else if (TICK - g.pendTick >= 3) gestureFire(sp, pw, g, g.pendK, false, yaw, pitch);
+                else {
+                    int pv = (slot + 6) % 7;
+                    double lastStep = Math.hypot(net.minecraft.util.math.MathHelper.wrapDegrees(yaw - g.yaws[pv]), pitch - g.pitches[pv]);
+                    // fire as soon as the camera stops, or after two ticks at the latest
+                    if (lastStep < 4.0 || TICK - g.pendTick >= 2) gestureFire(sp, pw, g, g.pendK, false, yaw, pitch);
+                }
                 continue;
             }
-            if (TICK - g.sneakSince < 6 || TICK < g.lockUntil) continue;
+            if (TICK - g.sneakSince < 1 || TICK < g.lockUntil) continue;
             int i2 = (slot + 5) % 7;
             int i5 = (slot + 2) % 7;
             float qy = net.minecraft.util.math.MathHelper.wrapDegrees(g.yaws[i2] - g.yaws[i5]);
             float qp = g.pitches[i2] - g.pitches[i5];
-            if (Math.abs(qy) + Math.abs(qp) > 8f) continue;
+            if (Math.abs(qy) + Math.abs(qp) > 24f) continue;   // just not mid-way through another sweep
             float dy = net.minecraft.util.math.MathHelper.wrapDegrees(yaw - g.yaws[i2]);
             float dp = pitch - g.pitches[i2];
             if (Math.hypot(dy, dp) < 20.0) continue;
@@ -10421,11 +10426,11 @@ public class Daypowers implements ModInitializer {
                 .formatted(off ? Formatting.GREEN : Formatting.GOLD), false);
         p.sendMessage(Text.literal("(Run /power mode again to switch back.)").formatted(Formatting.GRAY), false);
         if (off) {
-            p.sendMessage(Text.literal("With your trigger item in hand: HOLD sneak for a moment, keep the camera still, then give it ONE quick straight flick in a direction (about 20 to 50 degrees). Then right-click to cast (still holding sneak), or let go and carry on.").formatted(Formatting.GRAY), false);
+            p.sendMessage(Text.literal("With your trigger item in hand: HOLD sneak and give the camera ONE quick flick in a direction (about 20 to 50 degrees). Then right-click to cast (still holding sneak), or let go and carry on.").formatted(Formatting.GRAY), false);
             String[] rows = {"up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"};
             for (int i = 0; i < 8; i++) p.sendMessage(Text.literal("  Flick " + rows[i] + " = ability " + (i + 1)).formatted(Formatting.AQUA), false);
             p.sendMessage(Text.literal("  BIG flick (more than about 50 degrees) straight up = ability 9, straight down = ability 10").formatted(Formatting.AQUA), false);
-            p.sendMessage(Text.literal("  A flick is a fast move after the camera has rested. Slow movement never counts.").formatted(Formatting.GRAY), false);
+            p.sendMessage(Text.literal("  A flick is a fast move. It works the moment you hold sneak, even mid-fight. Slow movement never counts.").formatted(Formatting.GRAY), false);
             p.sendMessage(Text.literal("  Turning back toward your enemy afterwards never picks anything: the return flick is ignored.").formatted(Formatting.GRAY), false);
             p.sendMessage(Text.literal("Numbers match the ability menu. It never triggers unless you are holding sneak.").formatted(Formatting.GRAY), false);
         }
