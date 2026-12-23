@@ -10257,7 +10257,7 @@ public class Daypowers implements ModInitializer {
     /**
      * A flick is a complete gesture: the camera rests, makes one quick straight move, then rests again.
      * The choice is made when the camera settles, from how far and which way it went.
-     * Small flick (about 20 to 45 degrees): one of 8 directions = abilities 1 to 8.
+     * Small flick (about 15 to 50 degrees): one of 8 directions = abilities 1 to 8.
      * Big flick straight up or down (over about 55 degrees): ability 9 or 10.
      * Anything in between, anything slow, anything curved or any pan after the camera was already moving is ignored.
      */
@@ -10303,10 +10303,10 @@ public class Daypowers implements ModInitializer {
             }
             boolean armed = TICK - g.sneakSince >= 6 && TICK >= g.lockUntil;
             if (!g.moving) {
-                if (speed < 1.5f) {
+                if (speed < 3.5f) {
                     g.stillTicks++;
                 } else {
-                    if (speed >= 3f && armed && g.stillTicks >= 4) {
+                    if (speed >= 4f && armed && g.stillTicks >= 2) {
                         g.moving = true;
                         g.startYaw = oldYaw;
                         g.startPitch = oldPitch;
@@ -10319,9 +10319,9 @@ public class Daypowers implements ModInitializer {
                 continue;
             }
             g.peak = Math.max(g.peak, speed);
-            g.calm = speed < 1.5f ? g.calm + 1 : 0;
+            g.calm = speed < 3.5f ? g.calm + 1 : 0;
             if (g.calm < 2) {
-                if (TICK - g.startTick > 10) {   // too slow to be a flick: it is a pan
+                if (TICK - g.startTick > 10) {   // too slow to be a flick: a pan, never a selection
                     g.moving = false;
                     g.stillTicks = 0;
                 }
@@ -10330,30 +10330,29 @@ public class Daypowers implements ModInitializer {
             // the flick is over: classify it
             g.moving = false;
             g.stillTicks = 2;
-            if (g.peak < 6f || TICK - g.startTick > 9) continue;
+            if (g.peak < 8f || TICK - g.startTick > 9) continue;   // must be quick
             float dy = net.minecraft.util.math.MathHelper.wrapDegrees(yaw - g.startYaw);
             float dp = pitch - g.startPitch;
             double mag = Math.hypot(dy, dp);
-            if (mag < 20.0 || (mag >= 46.0 && mag < 56.0)) continue;
+            if (mag < 16.0) continue;
             double ang = Math.toDegrees(Math.atan2(-dp, dy));
-            double rem = ((ang + 22.5) % 45.0 + 45.0) % 45.0;
-            if (Math.min(rem, 45.0 - rem) < 4.0) continue;   // too close to the line between two directions
             int k = (int) Math.floor((ang + 22.5) / 45.0);
             k = ((k % 8) + 8) % 8;
-            boolean big = mag >= 56.0;
-            if (big && k != 2 && k != 6) continue;
+            boolean big = mag >= 52.0 && (k == 2 || k == 6);
             // turning back toward your enemy is a flick the other way: it never picks anything
             if (TICK < g.recoverUntil && g.lastDir >= 0) {
                 int diff = ((k - g.lastDir) % 8 + 8) % 8;
-                if (diff >= 2 && diff <= 6) {
-                    g.recoverUntil = TICK + 20;
+                if (diff >= 3 && diff <= 5) {
+                    // the return flick is swallowed once, then everything works again straight away
+                    g.recoverUntil = 0;
+                    g.lastDir = -1;
                     continue;
                 }
             }
             int num = big ? (k == 2 ? 9 : 10) : DIR_SLOT[k];
             g.lastDir = k;
-            g.recoverUntil = TICK + 20;
-            g.lockUntil = TICK + 6;
+            g.recoverUntil = TICK + 10;
+            g.lockUntil = TICK + 4;
             selectByNumber(sp, pw, num, (big ? "big " : "") + DIR_NAME[k]);
         }
     }
@@ -10432,10 +10431,10 @@ public class Daypowers implements ModInitializer {
                 .formatted(off ? Formatting.GREEN : Formatting.GOLD), false);
         p.sendMessage(Text.literal("(Run /power mode again to switch back.)").formatted(Formatting.GRAY), false);
         if (off) {
-            p.sendMessage(Text.literal("With your trigger item in hand: HOLD sneak for a moment, keep the camera still, then give it ONE quick straight flick in a direction (about 20 to 45 degrees). Then right-click to cast (still holding sneak), or let go and carry on.").formatted(Formatting.GRAY), false);
+            p.sendMessage(Text.literal("With your trigger item in hand: HOLD sneak for a moment, keep the camera still, then give it ONE quick straight flick in a direction (about 15 to 50 degrees). Then right-click to cast (still holding sneak), or let go and carry on.").formatted(Formatting.GRAY), false);
             String[] rows = {"up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"};
             for (int i = 0; i < 8; i++) p.sendMessage(Text.literal("  Flick " + rows[i] + " = ability " + (i + 1)).formatted(Formatting.AQUA), false);
-            p.sendMessage(Text.literal("  BIG flick (more than about 55 degrees) straight up = ability 9, straight down = ability 10").formatted(Formatting.AQUA), false);
+            p.sendMessage(Text.literal("  BIG flick (more than about 50 degrees) straight up = ability 9, straight down = ability 10").formatted(Formatting.AQUA), false);
             p.sendMessage(Text.literal("  A flick is one quick straight move between two rests. Slow pans and in-between sizes do nothing.").formatted(Formatting.GRAY), false);
             p.sendMessage(Text.literal("  Turning back toward your enemy afterwards never picks anything: the return flick is ignored.").formatted(Formatting.GRAY), false);
             p.sendMessage(Text.literal("Numbers match the ability menu. It never triggers unless you are holding sneak.").formatted(Formatting.GRAY), false);
