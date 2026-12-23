@@ -859,6 +859,14 @@ public class Daypowers implements ModInitializer {
                 .then(CommandManager.literal("toggle").then(CommandManager.argument("ability", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> CommandSource.suggestMatching(abilityNames(ctx.getSource()), builder))
                         .executes(ctx -> quickCommand(ctx.getSource(), "toggle", StringArgumentType.getString(ctx, "ability"))))));
+        root.then(CommandManager.literal("numbers").executes(ctx -> {
+            ServerPlayerEntity np = ctx.getSource().getPlayerOrThrow();
+            Power npw = getPower(np);
+            if (npw == null) return 0;
+            sendAbilityNumbers(np, npw);
+            return 1;
+        }));
+        root.then(CommandManager.literal("maxskills").requires(isOp).executes(ctx -> maxSkillsCommand(ctx.getSource())));
         root.then(CommandManager.literal("mode").executes(ctx -> gesturesCommand(ctx.getSource())));
         root.then(CommandManager.literal("gestures").executes(ctx -> gesturesCommand(ctx.getSource())));
         root.then(CommandManager.literal("combo").executes(ctx -> {
@@ -1100,6 +1108,7 @@ public class Daypowers implements ModInitializer {
         }
         UNLOCK_SEEN.put(id, unlockedCount(pw, scaleFor(p)));
         sendGuide(p, pw);
+        sendAbilityNumbers(p, pw);
     }
 
     private static void useNetherStar(ServerPlayerEntity sp, ItemStack stack) {
@@ -1963,7 +1972,7 @@ public class Daypowers implements ModInitializer {
     private static void announceSelection(ServerPlayerEntity p, List<Ability> list, int idx) {
         p.sendMessage(Text.literal("Ability: ").formatted(Formatting.YELLOW)
                 .append(Text.literal(dispName(p, list.get(idx))).formatted(Formatting.GOLD, Formatting.BOLD))
-                .append(Text.literal("  (" + (idx + 1) + "/" + list.size() + ")").formatted(Formatting.GRAY))
+                .append(Text.literal("  (#" + (getPower(p) == null ? idx + 1 : abNum(getPower(p), list.get(idx))) + ")").formatted(Formatting.GRAY))
                 .append(readyTag(p, list.get(idx))), true);
     }
 
@@ -2133,21 +2142,18 @@ public class Daypowers implements ModInitializer {
             long cd = readyArr(sp.getUuid())[slot] - TICK;
 
             MutableText t = Text.literal("");
-            List<Ability> qb = quickAbilities(sp, pw, s);
-            boolean inBar = false;
-            for (int qi = 0; qi < qb.size(); qi++) {
-                Ability qa = qb.get(qi);
-                boolean isSel = qa == a;
-                inBar |= isSel;
-                long qcd = readyArr(sp.getUuid())[KITS.get(pw).indexOf(qa)] - TICK;
-                String lab = (qi + 1) + " " + shortName(dispName(sp, qa)) + (qcd > 0 ? " " + fmt(qcd) : "");
-                if (isSel) t.append(Text.literal("[" + lab + "] ").formatted(Formatting.GOLD, Formatting.BOLD));
-                else t.append(Text.literal(lab + " ").formatted(qcd > 0 ? Formatting.RED : Formatting.GREEN));
+            int nl = list.size();
+            if (nl > 1) {
+                t.append(hudAb(sp, pw, list.get((sel - 1 + nl) % nl), false));
+                t.append(Text.literal(" < ").formatted(Formatting.DARK_GRAY));
             }
-            if (!inBar) {
-                t.append(Text.literal("[" + shortName(dispName(sp, a)) + (cd > 0 ? " " + fmt(cd) : "") + "] ").formatted(Formatting.GOLD, Formatting.BOLD));
+            t.append(hudAb(sp, pw, a, true));
+            if (nl > 1) {
+                t.append(Text.literal(" > ").formatted(Formatting.DARK_GRAY));
+                t.append(hudAb(sp, pw, list.get((sel + 1) % nl), false));
             }
-            if (isCombo(sp)) t.append(Text.literal("COMBO").formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD));
+            if (cd <= 0) t.append(Text.literal(" READY").formatted(Formatting.GREEN));
+            if (isCombo(sp)) t.append(Text.literal(" COMBO").formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD));
             if (pw == Power.GRAVITY) {
                 int en = (int) Math.round(INF_ENERGY.getOrDefault(sp.getUuid(), 100.0));
                 t.append(Text.literal(" | ").formatted(Formatting.DARK_GRAY));
@@ -6678,7 +6684,8 @@ public class Daypowers implements ModInitializer {
         }
         int idx = -1;
         try {
-            idx = Integer.parseInt(q.trim()) - 1;
+            int wantNum = Integer.parseInt(q.trim());
+            for (int i = 0; i < list.size(); i++) if (abNum(pw, list.get(i)) == wantNum) idx = i;
         } catch (NumberFormatException ex) {
             String lq = q.trim().toLowerCase(Locale.ROOT);
             for (int i = 0; i < list.size() && idx < 0; i++) if (list.get(i).name().toLowerCase(Locale.ROOT).equals(lq)) idx = i;
@@ -10352,17 +10359,68 @@ public class Daypowers implements ModInitializer {
     }
 
     private static void selectByNumber(ServerPlayerEntity sp, Power pw, int n, String label) {
+        List<Ability> kit = KITS.get(pw);
+        if (n > kit.size()) {
+            bar(sp, "(" + label + ") There is no ability " + n + ".", Formatting.GRAY);
+            return;
+        }
+        Ability a = kit.get(n - 1);
         List<Ability> list = unlocked(pw, scaleFor(sp));
-        if (n > list.size()) {
-            bar(sp, "(" + label + ") Ability " + n + " is not unlocked yet.", Formatting.GRAY);
+        int idx = list.indexOf(a);
+        if (idx < 0) {
+            bar(sp, "(" + label + ") " + a.name() + " (ability " + n + ") unlocks on day " + a.day() + ".", Formatting.GRAY);
             return;
         }
         int cur = Math.min(SELECTED.getOrDefault(sp.getUuid(), 0), list.size() - 1);
-        if (cur != n - 1) LAST_SEL.put(sp.getUuid(), cur);
-        SELECTED.put(sp.getUuid(), n - 1);
+        if (cur != idx) LAST_SEL.put(sp.getUuid(), cur);
+        SELECTED.put(sp.getUuid(), idx);
         GLOCK.add(sp.getUuid());
         sound((ServerWorld) sp.getEntityWorld(), pos(sp), SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), 0.5f, 1.0f + 0.08f * n);
-        announceSelection(sp, list, n - 1);
+        announceSelection(sp, list, idx);
+    }
+
+    private static int abNum(Power pw, Ability a) {
+        return KITS.get(pw).indexOf(a) + 1;
+    }
+
+    private static MutableText hudAb(ServerPlayerEntity sp, Power pw, Ability a, boolean sel) {
+        long cd = readyArr(sp.getUuid())[KITS.get(pw).indexOf(a)] - TICK;
+        String lab = abNum(pw, a) + " " + shortName(dispName(sp, a)) + (cd > 0 ? " " + fmt(cd) : "");
+        if (sel) return Text.literal("[" + lab + "]").formatted(Formatting.GOLD, Formatting.BOLD);
+        return Text.literal(lab).formatted(cd > 0 ? Formatting.RED : Formatting.GREEN);
+    }
+
+    private static final String[] GESTURE_NAMES = {"flick up", "flick up-right", "flick right", "flick down-right", "flick down",
+            "flick down-left", "flick left", "flick up-left", "BIG flick up", "BIG flick down"};
+
+    private static void sendAbilityNumbers(ServerPlayerEntity p, Power pw) {
+        Scale s = scaleFor(p);
+        p.sendMessage(Text.literal("=== Your abilities: the number is the same in the HUD, the menu and the flick gestures ===").formatted(Formatting.GOLD, Formatting.BOLD), false);
+        List<Ability> kit = KITS.get(pw);
+        for (int i = 0; i < kit.size(); i++) {
+            Ability a = kit.get(i);
+            boolean open = s.day >= a.day();
+            String need = SKILL_GATED.get(a.name());
+            String line = "  " + (i + 1) + ". " + a.name() + "   (" + (i < GESTURE_NAMES.length ? GESTURE_NAMES[i] : "menu only") + ")"
+                    + (open ? "" : "   unlocks day " + a.day()) + (need == null ? "" : "   needs the " + need + " skill");
+            p.sendMessage(Text.literal(line).formatted(open ? Formatting.AQUA : Formatting.DARK_GRAY), false);
+        }
+        p.sendMessage(Text.literal("Hold sneak and flick the camera to pick one (see /power gestures). /power numbers shows this list again.").formatted(Formatting.GRAY), false);
+    }
+
+    private static int maxSkillsCommand(ServerCommandSource src) throws CommandSyntaxException {
+        ServerPlayerEntity p = src.getPlayerOrThrow();
+        Power pw = getPower(p);
+        if (pw == null) return 0;
+        Map<String, Integer> m = new HashMap<>();
+        List<String> nodes = Arrays.asList(NODES);
+        for (String node : treeOf(pw)) {
+            int idx = nodes.indexOf(node);
+            if (idx >= 0) m.put(node, NODE_MAX[idx]);
+        }
+        saveSkills(p, m);
+        src.sendFeedback(() -> Text.literal("TEST MODE: every skill for your power is now at max level (" + m.size() + " skills). A Nether Star refunds them.").formatted(Formatting.LIGHT_PURPLE), false);
+        return 1;
     }
 
     private static int gesturesCommand(ServerCommandSource src) throws CommandSyntaxException {
@@ -10593,7 +10651,7 @@ public class Daypowers implements ModInitializer {
             if (i == cur) it = new ItemStack(Items.NETHER_STAR);
             else if (cd > 0) it = new ItemStack(Items.RED_STAINED_GLASS_PANE);
             else it = new ItemStack(pw.item);
-            it.set(DataComponentTypes.CUSTOM_NAME, plain((i + 1) + ". " + (quickIndex(p, pw, a) >= 0 ? "[Q" + (quickIndex(p, pw, a) + 1) + "] " : "") + dispName(p, a), i == cur ? Formatting.GOLD : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
+            it.set(DataComponentTypes.CUSTOM_NAME, plain(abNum(pw, a) + ". " + (quickIndex(p, pw, a) >= 0 ? "[Q" + (quickIndex(p, pw, a) + 1) + "] " : "") + dispName(p, a), i == cur ? Formatting.GOLD : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
             List<Text> lore = new ArrayList<>();
             lore.add(plain(i == cur ? "SELECTED" : (cd > 0 ? "Cooldown " + fmt(cd) : "READY"), i == cur ? Formatting.YELLOW : (cd > 0 ? Formatting.RED : Formatting.GREEN)));
             for (String line : wrapText(a.desc(), 34)) lore.add(plain(line, Formatting.GRAY));
